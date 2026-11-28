@@ -484,6 +484,9 @@ commands from it.
   each one stays a separate row.
 - **Long and short options** (`-r`, `--recursive`) aren't treated as the same.
 - **Bash history without timestamps** gives only rough recency (line order).
+- **A wrapper without a man page** (`doas` on some systems): hint skips its
+  flags but not their values, so in `doas -u admin psql` it takes `admin`
+  for the command.
 - **`hint flags`** reads options that start with `-` (and `+` ones the page
   lists, as dig's). Operands such as dd's `if=` and old-style `tar xvf`
   aren't flags to it. Man pages laid out differently from the usual option

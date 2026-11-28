@@ -188,6 +188,26 @@ out=$(hintdb stats --source "$fix/nonexistent" 2>&1)
 status "stats --source: unknown source fails" 1 $?
 has "stats --source: unknown source says so" "$out" "no entries from"
 
+# Wrapper flags (one-off history lines are kept only when their command is
+# installed): the value of sudo's -u is read from its (fake) man page, so the
+# command is fakedock, not the user name; with no page (doas) only words
+# starting with - are skipped; a wrapper that wraps nothing is the command.
+printf '%s\n' 'sudo -u postgres fakedock ps -a' 'doas -n fakedock logs web' 'sudo -l' \
+  'watch -n 5 "fakedock ps -q"' > "$tmp/wrap-history"
+printf 'history\t%s\n' "$tmp/wrap-history" > "$tmp/wrap-sources"
+HINTDB_SOURCES="$tmp/wrap-sources" HINTDB_DB="$tmp/wrap.db" HINTDB_NO_MAN=1 hintdb update >/dev/null 2>&1
+wrap=$(python3 - "$tmp/wrap.db" <<'PY'
+import sqlite3, sys
+for display, cmdword in sqlite3.connect(sys.argv[1]).execute("SELECT display, cmdword FROM entries"):
+    print(f"{display}\t{cmdword}")
+PY
+)
+has "wrapper flag with a value (sudo -u USER): one-off line kept, its tool is the command" "$wrap" \
+  "sudo -u postgres fakedock ps -a	fakedock"
+has "wrapper with no page (doas -n): its flags skipped" "$wrap" "doas -n fakedock logs web	fakedock"
+has "a wrapper that wraps nothing (sudo -l): one-off line kept" "$wrap" "sudo -l	"
+has "a quoted wrapped command: its first word is the command" "$wrap" 'watch -n 5 "fakedock ps -q"	fakedock'
+
 echo "== recipe files (Makefiles, justfiles)"
 # A separate index, so the counts above stay as they are. Its history
 # only uses bash aliases from the fixture (not on PATH).

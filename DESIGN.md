@@ -513,6 +513,21 @@ other words, so the limitation stays (README).
 - **Cleaning:** drop trivial commands (unless annotated), lines that look like
   secrets, `hint`/`hintdb` lines plus `HINTDB_IGNORE`, and one-off history
   lines whose command is not on PATH.
+- **Wrappers** (`sudo`, `env`, `nice`, `watch`, `xargs` and the rest of the
+  list `hint flags` uses) are skipped to find a line's command, with their
+  flags and the flags' values: for both the PATH check above and the row's
+  tool. Whether a wrapper's flag takes a value is read from its man page,
+  as `hint flags` reads it, so `sudo -u postgres psql` is a `psql` row
+  (fixed 2026-11-29: the check took `-u` as the command, so one-off lines
+  were dropped, and the tool was `postgres`; 7 of 44043 lines in the
+  author's history start with a wrapper and a flag). A wrapper with no man
+  page has only its `-` words skipped. A wrapper that wraps nothing (`sudo
+  -l`) is the command. A quoted wrapped command's first word is the
+  command (`watch -n 5 "grep -c x f"`: grep; before, the tool was `5`).
+  The pages are read once per process, during a build and when a guess
+  has a wrapper flag; no table of wrapper flags. On the author's index
+  the build took 1.46 -> 1.65 s; 5 rows gained (2 `sudo -u ... psql` now
+  `psql` rows), none lost, and 4 tools that kept a quote (`'echo`) fixed.
 - **Shapes:** values become placeholders (`<HOST>`, `<USER@HOST>`, `<PATH>`,
   `<FILE>`, `<STR>`, `<URL>`, `<HEX>`, `<N>`). Flags stay exactly as written.
   Quotes around a single token are ignored. A path's trailing `/` is kept

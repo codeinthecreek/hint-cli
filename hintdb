@@ -289,20 +289,51 @@ PREFIX = {"sudo", "doas", "env", "nohup", "exec", "time", "command", "nice",
           "ionice", "watch", "xargs", "builtin"}
 
 
+def wrapper_end(words):
+    """WORDS start with a wrapper (sudo, nice, ...): the number of words that
+    belong to it, itself, its flags and their values, so words[result] is the
+    wrapped command. Whether a flag takes a value is read from the wrapper's
+    man page, as `hint flags` does (`sudo -u postgres psql` -> psql); with
+    no page, only words starting with `-` are skipped."""
+    if len(words) > 1 and words[1].startswith("-"):
+        _, nxt = explain_command(words)
+        if nxt is not None:
+            return nxt
+    j = 1
+    while j < len(words) and words[j].startswith("-"):
+        j += 1
+    return j
+
+
 def split_cmd(cmd):
     """Split a command into (prog, args, data) for weighted indexing:
     prog = command words (each pipeline stage), args = flags and plain words,
-    data = paths, hosts, quoted strings, file names and search-tool arguments."""
+    data = paths, hosts, quoted strings, file names and search-tool arguments.
+    A wrapper, its flags and their values go to args."""
     prog, args, data = [], [], []
     expect_cmd, tool = True, ""
-    for t in TOKEN.findall(cmd):
+    toks = TOKEN.findall(cmd)
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        i += 1
         if t in CMD_SEP:
             expect_cmd = True
             continue
         if expect_cmd:
-            if ASSIGN.match(t) or t in PREFIX or t.startswith("-"):
+            if t in PREFIX:
+                end = next((k for k in range(i, len(toks)) if toks[k] in CMD_SEP), len(toks))
+                k = i - 1 + wrapper_end([unquote(x) for x in toks[i - 1:end]])
+                args.extend(toks[i - 1:k])
+                i = k
+                continue
+            if ASSIGN.match(t) or t.startswith("-"):
                 args.append(t)
                 continue
+            inner = unquote(t).split() if t[:1] in "'\"" else None
+            if inner:                 # a quoted command: watch -n 5 "grep -c x f"
+                data.append(t)
+                t = inner[0]
             prog.append(t)
             tool, expect_cmd = os.path.basename(t), False
             continue
@@ -315,10 +346,19 @@ def split_cmd(cmd):
 
 
 def first_word(cmd):
-    words = cmd.split()
-    while words and (ASSIGN.match(words[0]) or words[0] in ("sudo", "doas", "env", "nohup", "exec", "time")):
-        words.pop(0)
-    return words[0] if words else ""
+    """The command a line runs: past assignments and wrappers (with their
+    flags and values); the last wrapper when it wraps nothing (`sudo -l`).
+    A quoted command's first word (`watch -n 5 "grep -c x f"`: grep)."""
+    words, i, last = cmd.split(), 0, ""
+    while i < len(words):
+        if ASSIGN.match(words[i]):
+            i += 1
+        elif words[i] in PREFIX:
+            last = words[i]
+            i += wrapper_end(words[i:])
+        else:
+            return words[i].lstrip("'\"")
+    return last
 
 
 def is_trivial(cmd):
@@ -732,7 +772,7 @@ def expand(srcs):
 
 
 # Bump when the index layout or cleaning rules change, so existing DBs rebuild.
-SCHEMA_VERSION = "18"
+SCHEMA_VERSION = "19"
 
 
 def fingerprint(files):
