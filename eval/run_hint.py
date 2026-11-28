@@ -4,7 +4,7 @@
     run_hint.py [--queries FILE] [--section X|all] [--model M] [--json OUT] [--cold]
 
 For each row it records the command lines `hint` printed, its top-level `#`
-comment lines ("see man", "not installed") and the model's raw guesses (from
+comment lines ("not installed") and the model's raw guesses (from
 the HINT_DEBUG block on stderr), and writes them to OUT (default
 ./last-run.json). See eval/README.md for the query file format.
 
@@ -49,7 +49,7 @@ def candidate_lines(stdout):
 
 
 def comment_lines(stdout):
-    """Top-level `#` lines (not the indented status lines): see man, not installed."""
+    """Top-level `#` lines (not the indented status lines): not installed."""
     return [l.rstrip() for l in stdout.split("\n") if l.startswith("#")]
 
 

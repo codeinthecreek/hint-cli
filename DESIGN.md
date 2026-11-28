@@ -1072,8 +1072,10 @@ synopsis of each command).
   printed line saying what its tool is and what its flags do lets the
   user check a line before running it, without typing `hint flags`.
 - **What is shown,** under a result's status line, in print order:
-  - the tool's NAME line from `man.db` (the full text: `apropos` only
-    cuts it on a terminal), under the first row of each tool only. In a
+  - the tool's NAME line from `man.db`, under the first row of each tool
+    only. man-db's `apropos` cuts lines to the terminal width, 80 when it
+    has none (a pipe, cron), so the index is built with a wide `COLUMNS`
+    to keep the line whole (xrandr's was cut at `(usin...`). In a
     pipeline only the row's main tool (the one it is ranked by) gets one,
     so a pipe does not add several;
   - each flag of each command in the line (a pipeline's too), read as

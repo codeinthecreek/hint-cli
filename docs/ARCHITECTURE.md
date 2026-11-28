@@ -182,13 +182,20 @@ guess leads:
 ```text
 xrandr -s 1920x1080
   # most likely (model suggestion)
+  #   xrandr  adjust size, orientation, reflection of a screen (using RandR ...
+  #   -s      This sets the screen size, either matching by size or using ...
+
 xrandr --output HDMI-1 --mode 2560x1440
   # your history x3
+  #   --output  Selects an output to reconfigure.
+  #   --mode    This selects a mode.
 ```
 
-Every result is two lines: the command, then where it came from. Further
-guesses follow, then a `# see man <tool>` line for each suggested tool.
-Nothing is ever executed.
+Each result is the command, then where it came from, then its doc notes: the
+tool's NAME line from the man index under its first row, and the first
+sentence of each flag's man or `help` entry, each flag once per answer.
+Results are separated by a blank line, and further guesses follow. Nothing
+is ever executed. `HINTDB_NO_MAN=1` leaves the notes out.
 
 Without the guess, the same question finds nothing, and `hint` asks you to
 rephrase.

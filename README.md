@@ -11,16 +11,20 @@ hint how do I create an ssh tunnel to postgres
 ```text
 ssh -N -L 5432:localhost:5432 db.example.org
   # your history x1: tunnel to postgres
+  #   ssh  OpenSSH remote login client
+  #   -N   Do not execute a remote command.
+  #   -L   Specifies that connections to the given TCP port or Unix socket ...
+
 ssh -L 5433:localhost:5432 user@postgres-server
   # model suggestion
+
 ssh -L 8080:localhost:80 -i ~/.ssh/key user@<HOST>
   # your history x2; e.g. ssh -L 8080:localhost:80 -i ~/.ssh/key user@gpu2.example.org
-ssh buildhost
-  # your history x2
-# see man ssh(1): OpenSSH remote login client
+  #   -i  Selects a file from which the identity (private key) for public ...
 ```
 
-Each line says where it came from, and nothing is ever run. The model runs
+Each command says where it came from, and under it what the tool is and what
+its flags do, from the man page (each flag once). Nothing is ever run. The model runs
 in [Ollama](https://ollama.com), on your machine or on a host you choose, so
 your history is never sent to an outside service.
 
@@ -187,8 +191,18 @@ model:
 ### Checking a command's flags
 
 hint often finds the right tool in the wrong form: for "connect to port
-4567" a model may suggest `nc -l 4567`, but `-l` listens instead. Before
-running a suggestion, check what its flags do:
+4567" a model may suggest `nc -l 4567`, but `-l` listens instead. So each
+answer says what its flags do, under the command:
+
+```text
+nc -l 4567
+  # most likely (model suggestion)
+  #   nc  arbitrary TCP and UDP connections and listens
+  #   -l  Listen for an incoming connection rather than initiating a ...
+```
+
+That is the first sentence of each flag's entry, shown once per answer. For
+the whole entry, or for any other command:
 
 ```bash
 hint flags nc -l 4567
@@ -206,9 +220,9 @@ git(1)). The command is never run, not even with `--help`.
 
 A grouped `-tuln` is read one letter at a time, as the tool itself reads it,
 and a flag's value (`-n 10`, `-u postgres`) is not looked up. A flag the page
-doesn't list is reported as `not in nc(1)`; nothing is guessed. Like grep,
-`hint flags` exits 1 when a flag or a page was not found, and 0 when every
-flag was.
+doesn't list is reported as `not in nc(1)` (in an answer it is left out);
+nothing is guessed. Like grep, `hint flags` exits 1 when a flag or a page
+was not found, and 0 when every flag was.
 
 Quote a pipeline, so the shell doesn't act on it. Each command in it is
 explained in turn:
