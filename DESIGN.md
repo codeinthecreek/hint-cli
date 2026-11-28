@@ -185,8 +185,10 @@ notes, in the form the user actually uses. Nothing is ever executed.
    guesses alike, and is checked at lookup time, so installing a tool later
    brings its rows back without a rebuild. Asking about tools that are not
    installed is not hint's job; it says so and stops there.
-4. **Output.** Two lines per result: the command, then a `#` status line
-   saying where it came from. Nothing is executed. The groups below are
+4. **Output.** Per result: the command, then a `#` status line saying
+   where it came from, then its doc notes (see Doc notes: the tool's NAME
+   line and what its flags do), with a blank line between results.
+   Nothing is executed. The groups below are
    placed as described under "Who leads" and "Model's guess second":
    1. **The user's rows** (case 1: "I've run this before"): the best-scoring
       rows, up to 5. Rows with the same tool, the same flags and the same
@@ -216,8 +218,9 @@ notes, in the form the user actually uses. Nothing is ever executed.
       whose shape is not one of the printed rows.
       When none of the user's rows are shown, the first is labelled "most
       likely" and the others "alternative"; below the user's rows they are
-      labelled just "model suggestion". Then `see man <tool>(<section>):
-      <summary>` once per suggested tool that has a man page.
+      labelled just "model suggestion". (Until 2026-11-29 the output
+      ended with `see man <tool>(<section>): <summary>` once per suggested
+      tool; doc notes replace it.)
    3. **Not installed**, as `#` comments only, never as commands:
       - rows from the user's sources that rank above the 5th printed row:
         `# found in <source>, but <tool> is not installed here:` then the rows
@@ -510,6 +513,21 @@ other words, so the limitation stays (README).
 - **Cleaning:** drop trivial commands (unless annotated), lines that look like
   secrets, `hint`/`hintdb` lines plus `HINTDB_IGNORE`, and one-off history
   lines whose command is not on PATH.
+- **Wrappers** (`sudo`, `env`, `nice`, `watch`, `xargs` and the rest of the
+  list `hint flags` uses) are skipped to find a line's command, with their
+  flags and the flags' values: for both the PATH check above and the row's
+  tool. Whether a wrapper's flag takes a value is read from its man page,
+  as `hint flags` reads it, so `sudo -u postgres psql` is a `psql` row
+  (fixed 2026-11-29: the check took `-u` as the command, so one-off lines
+  were dropped, and the tool was `postgres`; 7 of 44043 lines in the
+  author's history start with a wrapper and a flag). A wrapper with no man
+  page has only its `-` words skipped. A wrapper that wraps nothing (`sudo
+  -l`) is the command. A quoted wrapped command's first word is the
+  command (`watch -n 5 "grep -c x f"`: grep; before, the tool was `5`).
+  The pages are read once per process, during a build and when a guess
+  has a wrapper flag; no table of wrapper flags. On the author's index
+  the build took 1.46 -> 1.65 s; 5 rows gained (2 `sudo -u ... psql` now
+  `psql` rows), none lost, and 4 tools that kept a quote (`'echo`) fixed.
 - **Shapes:** values become placeholders (`<HOST>`, `<USER@HOST>`, `<PATH>`,
   `<FILE>`, `<STR>`, `<URL>`, `<HEX>`, `<N>`). Flags stay exactly as written.
   Quotes around a single token are ignored. A path's trailing `/` is kept
@@ -1036,11 +1054,14 @@ git-commit, kubectl-get, curl, rsync, journalctl, dig, find, ...).
   a flag or a page was not found, 0 when every flag was (a command with no
   flags is not a miss). A 1 can also be a page layout the reader does not
   know, so it does not prove a flag is made up.
-- **Not part of a lookup:** it reads no index, writes no query log entry,
-  and does not change plain `hint` output.
+- **Not part of a lookup:** it reads no index and writes no query log
+  entry. A lookup shows a short form of the same text under each printed
+  line (see Doc notes); `hint flags` stays the full view: every line of
+  an entry, misses reported, the exit status.
 - **Not taken:**
-  - explaining the flags of every printed line in normal output: too
-    noisy for a list of six suggestions;
+  - explaining every flag of every printed line in full in normal
+    output: too noisy for a list of six suggestions (doc notes show each
+    flag once, one line each);
   - `hint flags N` for line N of the last lookup's output: hint's output
     is not numbered, and a numbered form was found confusing for forget;
   - asking the model, or running `--help` (above).
@@ -1054,6 +1075,94 @@ git-commit, kubectl-get, curl, rsync, journalctl, dig, find, ...).
   options and a builtin, plus grouped flags, `--name=value`, a quoted
   pipeline, wrappers with and without flags, a missing flag and a missing
   page.
+
+## Doc notes
+
+Proposed and agreed 2026-11-29 (the author's request: `hint flags` should
+be run on the answers rather than be another manual step, with a short
+synopsis of each command).
+
+- **Purpose:** hint often finds the right tool in the wrong form (`nc -l
+  4567` to connect to a port, where `-l` listens). A note under each
+  printed line saying what its tool is and what its flags do lets the
+  user check a line before running it, without typing `hint flags`.
+- **What is shown,** under a result's status line, in print order:
+  - the tool's NAME line from `man.db`, under the first row of each tool
+    only. man-db's `apropos` cuts lines to the terminal width, 80 when it
+    has none (a pipe, cron), so the index is built with a wide `COLUMNS`
+    to keep the line whole (xrandr's was cut at `(usin...`). In a
+    pipeline only the row's main tool (the one it is ranked by) gets one,
+    so a pipe does not add several;
+  - each flag of each command in the line (a pipeline's too), read as
+    `hint flags` reads them and with its code: `-zv` as `-z` and `-v`,
+    `--name=value` as `--name`, wrappers skipped, values not explained.
+    A flag is shown once per lookup, at its first line: the user's rows
+    are explained as well as the model's suggestions (the author's choice,
+    2026-11-29), and a later line using the same flag gets nothing.
+  - the text is the entry's first sentence, cut at 80 columns with
+    `...`. The flag is printed as typed (`-L`), not the page's option
+    line (ssh's `-L` line is longer than a screen).
+- **Layout:** one blank line between results (the author's choice,
+  2026-11-29: the denser forms were hard to scan). The notes are `#`
+  lines indented under the status line, names lined up in a column:
+
+  ```
+  nc -l 4567
+    # most likely (model suggestion)
+    #   nc  arbitrary TCP and UDP connections and listens
+    #   -l  Listen for an incoming connection rather than initiating a ...
+
+  nc -zv 192.0.2.10 <N>
+    # your history x3; e.g. nc -zv 192.0.2.10 22
+    #   -z  Only scan for listening daemons, without sending any data to them.
+    #   -v  Produce more verbose output.
+
+  nc localhost 4567
+    # model suggestion
+  ```
+
+  (Flag and NAME text from the real nc(1); the rows are examples.)
+  Because each flag is shown once, a model suggestion below a row with
+  the same flags gets no notes: in "ssh tunnel to postgres", `-L` is
+  explained under the user's row and not under the model's `ssh -L`.
+- **Where it runs:** in `hintdb find`, after the printed lines are
+  chosen; ranking is unchanged. Each man page is rendered once per lookup
+  (0.15-0.35 s per tool measured here; most answers have 1-3 tools), a
+  builtin's text comes from `help`. No model call, as for `hint flags`.
+
+  ```
+  $ hint how do I connect to port 4567
+          |
+    1. model guess: nc -l 4567, nc localhost 4567        (unchanged)
+          |
+    2. hintdb find: rank, choose the printed lines       (unchanged)
+         nc -l 4567 | nc -zv 192.0.2.10 <N> | nc localhost 4567
+          |
+    3. for each printed line, top to bottom:
+         split into commands and flags (hint flags' code)
+           nc -l 4567        -> nc: -l
+           nc -zv 192.0.2.10 -> nc: -z -v
+           nc localhost 4567 -> nc: (none)
+         tool not seen yet? -> its NAME line from man.db
+         flag not seen yet? -> the man page (rendered once per tool)
+                               or help for a builtin; first sentence
+          |
+    4. print, a blank line between results
+  ```
+- **Left out without a word:** a flag not found and a tool with no page
+  (`hint flags` reports both); `#`-only lines (not installed rows, the
+  "no installed command found" guesses); lines marked WRONG.
+  `HINTDB_NO_MAN=1` turns the notes off, as it turns off man use
+  elsewhere.
+- **Not yet measured:** lines added per lookup on the eval sets, and the
+  time added on real answers.
+- **Proposed, not agreed, a separate change:** searching the guessed tool's tldr and man examples
+  for the question's words (what `hint man` does) and printing the best
+  one or two as their own rows. That changes what is printed and must be
+  measured on the eval sets (junk, noise), so it is a change of its own.
+- **Tests:** `tests/fake_doc.sh` pages: a grouped flag, a flag repeated
+  across rows (shown once), a pipeline row, a builtin, a flag not in the
+  page, a tool with no page, and `HINTDB_NO_MAN=1`.
 
 ## Man
 

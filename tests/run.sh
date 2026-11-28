@@ -33,6 +33,8 @@ export HINTDB_DB="$tmp/hint.db" HINTDB_MANDB="$tmp/man.db"
 export HINTDB_SOURCES="$tmp/sources" HISTFILE="$fix/history"
 export HINTDB_LOG="$tmp/queries.jsonl" HINTDB_ANSWERS="$tmp/answers" HINTDB_WRONG="$tmp/wrong"
 export HINTDB_APROPOS="cat $fix/apropos.txt"
+# Fake man and help pages for flag notes, hint flags and hint man.
+export HINTDB_MAN="$here/fake_doc.sh $fix/man" HINTDB_HELP="$here/fake_doc.sh $fix/help"
 unset HINTDB_IGNORE HINTDB_NO_MAN HINT_DEBUG HINT_MODEL HINT_KEEP_ALIVE HINT_OLLAMA_OPTIONS HINT_TIMEOUT HINT_THINK
 
 pass=0 fail=0
@@ -51,6 +53,9 @@ line() {
 got:
 $2"; fi
 }
+# compact OUTPUT   find output without its doc notes and blank lines: the
+# command and status lines only, for checks of ranking and labels.
+compact() { grep -v -e '^$' -e '^  #   ' <<<"$1"; }
 # status NAME EXPECTED ACTUAL
 status() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "exit status $3, expected $2"; fi; }
 
@@ -183,6 +188,26 @@ out=$(hintdb stats --source "$fix/nonexistent" 2>&1)
 status "stats --source: unknown source fails" 1 $?
 has "stats --source: unknown source says so" "$out" "no entries from"
 
+# Wrapper flags (one-off history lines are kept only when their command is
+# installed): the value of sudo's -u is read from its (fake) man page, so the
+# command is fakedock, not the user name; with no page (doas) only words
+# starting with - are skipped; a wrapper that wraps nothing is the command.
+printf '%s\n' 'sudo -u postgres fakedock ps -a' 'doas -n fakedock logs web' 'sudo -l' \
+  'watch -n 5 "fakedock ps -q"' > "$tmp/wrap-history"
+printf 'history\t%s\n' "$tmp/wrap-history" > "$tmp/wrap-sources"
+HINTDB_SOURCES="$tmp/wrap-sources" HINTDB_DB="$tmp/wrap.db" HINTDB_NO_MAN=1 hintdb update >/dev/null 2>&1
+wrap=$(python3 - "$tmp/wrap.db" <<'PY'
+import sqlite3, sys
+for display, cmdword in sqlite3.connect(sys.argv[1]).execute("SELECT display, cmdword FROM entries"):
+    print(f"{display}\t{cmdword}")
+PY
+)
+has "wrapper flag with a value (sudo -u USER): one-off line kept, its tool is the command" "$wrap" \
+  "sudo -u postgres fakedock ps -a	fakedock"
+has "wrapper with no page (doas -n): its flags skipped" "$wrap" "doas -n fakedock logs web	fakedock"
+has "a wrapper that wraps nothing (sudo -l): one-off line kept" "$wrap" "sudo -l	"
+has "a quoted wrapped command: its first word is the command" "$wrap" 'watch -n 5 "fakedock ps -q"	fakedock'
+
 echo "== recipe files (Makefiles, justfiles)"
 # A separate index, so the counts above stay as they are. Its history
 # only uses bash aliases from the fixture (not on PATH).
@@ -292,8 +317,8 @@ lacks "guess with the same shape as a printed row is not printed" "$out" "exampl
 out=$(hintdb find -q "remove offending key" "rm ~/.ssh/known_hosts" 2>&1)
 line "history comment found by the question's words, wrong tool guessed" "$out" 1 \
   "ssh-keygen -f '/home/user/.ssh/known_hosts' -R <HOST>"
-line "the user's row leads: the model's guess comes second" "$out" 3 "rm ~/.ssh/known_hosts"
-line "the model's guess second is labelled model suggestion" "$out" 4 "  # model suggestion"
+line "the user's row leads: the model's guess comes second" "$(compact "$out")" 3 "rm ~/.ssh/known_hosts"
+line "the model's guess second is labelled model suggestion" "$(compact "$out")" 4 "  # model suggestion"
 
 out=$(hintdb find -q "tunnels to postgres" 2>&1)
 line "words match by stem (tunnels -> tunnel), no guesses needed" "$out" 1 \
@@ -312,17 +337,17 @@ line "best row holds few of the question's words: the model's guess leads" "$out
   "dig mx example.org"
 line "a leading guess is the most likely" "$out" 2 "  # most likely (model suggestion)"
 has "the user's rows for the guessed tool follow" "$out" "dig +short <HOST>"
-has "see man for a suggested tool, with section and summary" "$out" \
-  "# see man dig(1): DNS lookup utility"
+line "doc note: the tool's NAME line under its first row" "$out" 3 "  #   dig  DNS lookup utility"
+lacks "no see man footer" "$out" "# see man"
 
 out=$(hintdb find -q "query name servers" "nslookup example.com" "nslookup -type=mx example.com" 2>&1)
 line "no rows: first guess" "$out" 1 "nslookup example.com"
 line "no rows: first guess is the most likely" "$out" 2 "  # most likely (model suggestion)"
-line "no rows: later guesses are alternatives" "$out" 4 "  # alternative (model suggestion)"
-if [ "$(grep -c '^# see man nslookup' <<<"$out")" = 1 ]; then
-  ok "see man once per tool"
+line "no rows: later guesses are alternatives" "$(compact "$out")" 4 "  # alternative (model suggestion)"
+if [ "$(grep -c '^  #   nslookup' <<<"$out")" = 1 ]; then
+  ok "doc note: NAME line once per tool"
 else
-  bad "see man once per tool" "$out"
+  bad "doc note: NAME line once per tool" "$out"
 fi
 
 out=$(hintdb find -q "forget a known host" "ssh-keygen -R example.org" 2>&1)
@@ -373,7 +398,7 @@ if [ "$n" -le 5 ]; then ok "a skipped tool-only row is not replaced by another r
 else bad "a skipped tool-only row is not replaced by another row" "$out"; fi
 
 out=$(hintdb find -q "stop the containers" "fakedock-compose down" 2>&1)
-line "guessed a-b tool read as the user's 'a b' form: their row found" "$out" 3 "fakedock compose down"
+line "guessed a-b tool read as the user's 'a b' form: their row found" "$(compact "$out")" 3 "fakedock compose down"
 err=$(hintdb find --debug -q "log in" "ssh user@remote_host" 2>&1 >/dev/null)
 has "a guess without flags or plain words gives no flag credit" "$err" \
   "1.0  0.00   1.00  x6      ssh user@<HOST>"
@@ -1100,8 +1125,8 @@ W2() { HINTDB_SOURCES="$tmp/wrong-sources2" HINTDB_ANSWERS="$tmp/none" HINTDB_DB
        HINTDB_NO_MAN=1 HINTDB_LOG=/dev/null "$@"; }
 out=$(W2 hintdb find -q "list sockets" "fakess -n 10" "fakess -l" 2>&1)
 line "marked guess: not first" "$out" 1 "fakess -l"
-line "marked guess: after the other guesses" "$out" 3 "fakess -n 10"
-line "marked guess: labelled with the user's mark" "$out" 4 \
+line "marked guess: after the other guesses" "$(compact "$out")" 3 "fakess -n 10"
+line "marked guess: labelled with the user's mark" "$(compact "$out")" 4 \
   "  # WRONG: -n takes no count (model suggestion, marked by you)"
 has "marked guess: shown in --debug" "$(W2 hintdb find --debug -q "list sockets" "fakess -n 10" 2>&1 >/dev/null)" \
   "marked WRONG by the user, printed last: fakess -n 10"
@@ -1232,6 +1257,83 @@ FL >/dev/null 2>&1
 status "flags alone: usage, exit 2" 2 $?
 FL fakeflagq -a >/dev/null 2>&1
 lacks "flags: nothing is written to the query log" "$(cat "$HINTDB_LOG" 2>/dev/null)" "fakeflagq"
+
+echo "== doc notes (lookup output)"
+# A lookup's notes under each printed line: the tool's NAME line once per
+# tool, each flag's first sentence once per lookup, from the fake man and
+# help pages above. Own index, PATH stubs for nc and lsof, own apropos.
+mkdir -p "$tmp/docbin"
+for t in nc lsof; do printf '#!/bin/sh\n' > "$tmp/docbin/$t"; chmod +x "$tmp/docbin/$t"; done
+printf '%s\n' 'nc -zv 192.0.2.10 22' 'nc -zv 192.0.2.10 22' \
+  'sudo -n lsof -i -P | grep -r LISTEN .  # open sockets' \
+  'sudo -n lsof -i -P | grep -r LISTEN .' > "$tmp/doc-history"
+printf 'history\t%s\n' "$tmp/doc-history" > "$tmp/doc-sources"
+printf '%s\n' 'nc (1)               - arbitrary TCP and UDP connections and listens' \
+  'lsof (8)             - list open files' > "$tmp/doc-apropos"
+D() { PATH="$tmp/docbin:$PATH" HINTDB_SOURCES="$tmp/doc-sources" HINTDB_DB="$tmp/doc.db" \
+      HINTDB_MANDB="$tmp/doc-man.db" HINTDB_APROPOS="cat $tmp/doc-apropos" \
+      HINTDB_ANSWERS="$tmp/none" HINTDB_LOG=/dev/null "$@"; }
+out=$(D hintdb find -q "connect to port" "nc -l 4567" "nc localhost 4567" "nc -lu -e 4567" 2>&1)
+expected='nc -l 4567
+  # most likely (model suggestion)
+  #   nc  arbitrary TCP and UDP connections and listens
+  #   -l  Listen for an incoming connection rather than initiating a ...
+
+nc -zv 192.0.2.10 22
+  # your history x2
+  #   -z  Scan for listening daemons without sending data.
+  #   -v  Be verbose.
+
+nc localhost 4567
+  # model suggestion
+
+nc -lu -e 4567
+  # model suggestion
+  #   -u  Use UDP instead of TCP.'
+if [ "$out" = "$expected" ]; then
+  ok "doc notes: NAME line once, flags once (grouped -zv split), a blank line between results"
+else
+  bad "doc notes: NAME line once, flags once (grouped -zv split), a blank line between results" "$out"
+fi
+lacks "doc notes: a flag not in the page is left out" "$out" "  #   -e"
+if awk 'length > 80 { exit 1 }' <<<"$out"; then ok "doc notes: lines fit 80 columns"
+else bad "doc notes: lines fit 80 columns" "$out"; fi
+
+out=$(D hintdb find -q "open sockets" 2>&1)
+expected='sudo -n lsof -i -P | grep -r LISTEN .
+  # your history x2: open sockets
+  #   lsof     list open files
+  #   sudo -n  Never prompt for a password.
+  #   -i       selects files whose Internet address matches i, or all ...
+  #   -P       does not convert port numbers to port names.
+  #   grep -r  Read all files under each directory.'
+line "doc notes: pipeline row, the main tool's NAME line" "$out" 3 "  #   lsof     list open files"
+if [ "$out" = "$expected" ]; then
+  ok "doc notes: pipeline and wrapper flags named with their tool"
+else
+  bad "doc notes: pipeline and wrapper flags named with their tool" "$out"
+fi
+
+out=$(D hintdb find -q "read new history lines" "history -n" 2>&1)
+has "doc notes: a builtin's flag from help" "$out" \
+  "  #   -n  read all history lines not already read from the history file"
+
+out=$(D hintdb find -q "connect to port" "nc -q:a 5 4567" 2>&1)
+has "doc notes: -x:y is explained as -x" "$out" "  #   -q  Quit after seconds."
+out=$(D env HINTDB_MAN="$here/fake_doc.sh $tmp/no-pages" hintdb find -q "connect to port" "nc -l 4567" 2>&1)
+lacks "doc notes: a tool with no page: no flag notes" "$out" "Listen"
+has "doc notes: a tool with no page: its NAME line still shown" "$out" "  #   nc  arbitrary"
+
+out=$(D env HINTDB_NO_MAN=1 hintdb find -q "connect to port" "nc -l 4567" 2>&1)
+lacks "doc notes: HINTDB_NO_MAN=1 turns them off" "$out" "  #   "
+has "doc notes: HINTDB_NO_MAN=1 still prints the results" "$out" "nc -l 4567"
+
+# apropos is given a wide COLUMNS, so man-db does not cut NAME lines to 80.
+printf '#!/bin/sh\necho "nc (1)               - columns ${COLUMNS:-unset}"\n' > "$tmp/apropos-cols"
+chmod +x "$tmp/apropos-cols"
+out=$(D env HINTDB_APROPOS="$tmp/apropos-cols" HINTDB_MANDB="$tmp/cols-man.db" \
+      hintdb find -q "connect to port" "nc -l 4567" 2>&1)
+has "doc notes: apropos runs with a wide COLUMNS (NAME lines not cut)" "$out" "  #   nc  columns 10000"
 
 echo "== hint man"
 # The man and help fixtures above, and a fake tldr cache: nc (common, each

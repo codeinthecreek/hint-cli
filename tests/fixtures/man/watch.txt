@@ -1,0 +1,5 @@
+WATCH(1)                         User Commands                        WATCH(1)
+
+OPTIONS
+       -n, --interval seconds
+              Specify update interval.

@@ -289,20 +289,51 @@ PREFIX = {"sudo", "doas", "env", "nohup", "exec", "time", "command", "nice",
           "ionice", "watch", "xargs", "builtin"}
 
 
+def wrapper_end(words):
+    """WORDS start with a wrapper (sudo, nice, ...): the number of words that
+    belong to it, itself, its flags and their values, so words[result] is the
+    wrapped command. Whether a flag takes a value is read from the wrapper's
+    man page, as `hint flags` does (`sudo -u postgres psql` -> psql); with
+    no page, only words starting with `-` are skipped."""
+    if len(words) > 1 and words[1].startswith("-"):
+        _, nxt = explain_command(words)
+        if nxt is not None:
+            return nxt
+    j = 1
+    while j < len(words) and words[j].startswith("-"):
+        j += 1
+    return j
+
+
 def split_cmd(cmd):
     """Split a command into (prog, args, data) for weighted indexing:
     prog = command words (each pipeline stage), args = flags and plain words,
-    data = paths, hosts, quoted strings, file names and search-tool arguments."""
+    data = paths, hosts, quoted strings, file names and search-tool arguments.
+    A wrapper, its flags and their values go to args."""
     prog, args, data = [], [], []
     expect_cmd, tool = True, ""
-    for t in TOKEN.findall(cmd):
+    toks = TOKEN.findall(cmd)
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        i += 1
         if t in CMD_SEP:
             expect_cmd = True
             continue
         if expect_cmd:
-            if ASSIGN.match(t) or t in PREFIX or t.startswith("-"):
+            if t in PREFIX:
+                end = next((k for k in range(i, len(toks)) if toks[k] in CMD_SEP), len(toks))
+                k = i - 1 + wrapper_end([unquote(x) for x in toks[i - 1:end]])
+                args.extend(toks[i - 1:k])
+                i = k
+                continue
+            if ASSIGN.match(t) or t.startswith("-"):
                 args.append(t)
                 continue
+            inner = unquote(t).split() if t[:1] in "'\"" else None
+            if inner:                 # a quoted command: watch -n 5 "grep -c x f"
+                data.append(t)
+                t = inner[0]
             prog.append(t)
             tool, expect_cmd = os.path.basename(t), False
             continue
@@ -315,10 +346,19 @@ def split_cmd(cmd):
 
 
 def first_word(cmd):
-    words = cmd.split()
-    while words and (ASSIGN.match(words[0]) or words[0] in ("sudo", "doas", "env", "nohup", "exec", "time")):
-        words.pop(0)
-    return words[0] if words else ""
+    """The command a line runs: past assignments and wrappers (with their
+    flags and values); the last wrapper when it wraps nothing (`sudo -l`).
+    A quoted command's first word (`watch -n 5 "grep -c x f"`: grep)."""
+    words, i, last = cmd.split(), 0, ""
+    while i < len(words):
+        if ASSIGN.match(words[i]):
+            i += 1
+        elif words[i] in PREFIX:
+            last = words[i]
+            i += wrapper_end(words[i:])
+        else:
+            return words[i].lstrip("'\"")
+    return last
 
 
 def is_trivial(cmd):
@@ -732,7 +772,7 @@ def expand(srcs):
 
 
 # Bump when the index layout or cleaning rules change, so existing DBs rebuild.
-SCHEMA_VERSION = "17"
+SCHEMA_VERSION = "19"
 
 
 def fingerprint(files):
@@ -946,9 +986,12 @@ def man_fingerprint():
 
 
 def build_man():
+    # man-db's apropos cuts each line to the terminal width, 80 when it has
+    # none (a pipe, cron); a wide COLUMNS keeps NAME lines whole.
+    env = dict(os.environ, COLUMNS="10000")
     try:
         out = subprocess.run(shlex.split(APROPOS_CMD), capture_output=True, text=True,
-                             timeout=120).stdout
+                             timeout=120, env=env).stdout
     except (OSError, subprocess.SubprocessError) as e:
         print(f"hintdb: man index skipped: {e}", file=sys.stderr)
         return 0
@@ -1323,8 +1366,9 @@ def wrong_of(con):
 
 def find(text, guesses, debug=False, rows=None):
     """The user's rows for the question `text`, scored by bm25 of its words
-    plus the guesses' tools, flags and words; then the model's guesses. Two
-    lines per result: command, status. Returns [] when nothing was found.
+    plus the guesses' tools, flags and words; then the model's guesses. Per
+    result: command, status, doc notes; a blank line between results.
+    Returns [] when nothing was found.
     When `rows` is a list, each printed row of the user's is appended to it as
     {"line": ..., "sources": [...]}, for the query log."""
     def dbg(msg):
@@ -1409,7 +1453,7 @@ def find(text, guesses, debug=False, rows=None):
             dbg(f"best row holds {half:.2f} of the question's words -> "
                 + ("model's guess leads" if lead else "user's row leads"))
 
-        def row_lines(x):
+        def row_entry(x):
             display, examples, note, count, kind = x[7], x[8], x[9], x[5], x[11]
             status = (f"your history x{count}" if kind == "history"
                       else SOURCE_LABEL.get(kind, "your notes"))
@@ -1417,36 +1461,39 @@ def find(text, guesses, debug=False, rows=None):
             ex = json.loads(examples) if examples else []
             if "<" in display and ex:
                 status += "; e.g. " + fmt_example(ex[0])
-            return [display, "  # " + status]
+            return (display, status, True)
 
-        out = []
+        # (command, status, explain?) in printed order
+        entries = []
         if lead:
-            out += [theirs[0], "  # most likely (model suggestion)"]
-            for x in mine:
-                out += row_lines(x)
+            entries.append((theirs[0], "most likely (model suggestion)", True))
+            entries += [row_entry(x) for x in mine]
             rest = theirs[1:]
         else:
             for i, x in enumerate(mine):
-                out += row_lines(x)
+                entries.append(row_entry(x))
                 if i == 0 and theirs:   # the model's guess second
-                    out += [theirs[0], "  # model suggestion"]
+                    entries.append((theirs[0], "model suggestion", True))
             rest = theirs[1:]
         label = "model suggestion" if mine else "alternative (model suggestion)"
-        for g in rest:
-            out += [g, "  # " + label]
-        for g in wrong:
-            out += [g, f"  # {marked[norm(g)]} (model suggestion, marked by you)"]
-        seen = set()
-        for g in theirs + wrong:
-            t = tool_of(g)
-            page = man_page(con, t) if t not in seen else None
-            seen.add(t)
-            if page:
-                out.append(f"# see man {t}({page[0]}): {page[1]}")
+        entries += [(g, label, True) for g in rest]
+        entries += [(g, f"{marked[norm(g)]} (model suggestion, marked by you)", False)
+                    for g in wrong]
+        # Doc notes (DESIGN.md): each tool's NAME line and each flag once.
+        explain = os.environ.get("HINTDB_NO_MAN") is None
+        seen, out = set(), []
+        for cmd, status, ok in entries:
+            if out:
+                out.append("")
+            out += [cmd, "  # " + status]
+            if explain and ok:
+                out += doc_notes(cmd, con, seen)
     finally:
         con.close()
     for tool, m in missing.items():
         src = ", ".join(sorted({os.path.basename(p) for p in m["sources"]})) or "your sources"
+        if out:
+            out.append("")
         out.append(f"# found in {src}, but {tool} is not installed here:")
         out.extend("#   " + d for d in m["rows"])
     if not out and guesses:
@@ -2141,9 +2188,9 @@ def entry_at(lines, i):
 
 
 def explain_command(words):
-    """Explain the flags of one simple command (wrappers first). Returns a list
-    of groups: (tool, label, [(spec, description) or (flag, None)]) and the
-    index where the next wrapped command starts, or None."""
+    """Explain the flags of one simple command (wrappers first). Returns a
+    group, (tool, label, [(spec, description or None, flag as typed)]), and
+    the index where the next wrapped command starts, or None."""
     i = 0
     while i < len(words) and ASSIGN.match(words[i]):
         i += 1
@@ -2185,7 +2232,7 @@ def explain_command(words):
         if w.startswith("+") and len(w) > 1:      # `dig +short`, `lsof +D`: only if listed
             e = look(w.split("=", 1)[0])
             if e:
-                out.append((e[0], e[1]))
+                out.append((e[0], e[1], w.split("=", 1)[0]))
                 if e[2] == "required" and "=" not in w and is_value(j):
                     j += 1
             continue
@@ -2197,19 +2244,19 @@ def explain_command(words):
         name = w.split("=", 1)[0] if w.startswith("--") else w.split(":", 1)[0]  # ffmpeg -q:a
         e = look(name)
         if e:
-            out.append((e[0], e[1]))
+            out.append((e[0], e[1], name))
             if e[2] == "required" and "=" not in w and is_value(j):
                 j += 1
             continue
         if w.startswith("--") or len(name) <= 2 or not name[1:].isalnum():
-            out.append((name, None))
+            out.append((name, None, name))
             continue
         for k, c in enumerate(name[1:], 1):       # a group, read as getopt does
             e = look("-" + c)
             if not e:
-                out.append(("-" + c, None))
+                out.append(("-" + c, None, "-" + c))
                 continue
-            out.append((e[0], e[1]))
+            out.append((e[0], e[1], "-" + c))
             if e[2]:
                 if e[2] == "required" and k == len(name) - 1 and is_value(j):
                     j += 1
@@ -2219,10 +2266,10 @@ def explain_command(words):
     return (shown, label, out), wrapped
 
 
-def flags_report(args):
-    """(lines explaining every flag of the command(s) in ARGS, whether
-    anything was not found). One argument is read as a command line (quoted
-    pipelines); several are its words."""
+def command_groups(args):
+    """The explain_command groups of the command(s) in ARGS, in order. One
+    argument is read as a command line (quoted pipelines); several are its
+    words."""
     if len(args) == 1:
         lex = shlex.shlex(args[0], posix=True, punctuation_chars=True)
         lex.whitespace_split = True
@@ -2249,14 +2296,21 @@ def flags_report(args):
             if nxt is None:
                 break
             seg = seg[nxt:]
+    return groups
+
+
+def flags_report(args):
+    """(lines explaining every flag of the command(s) in ARGS, whether
+    anything was not found). One argument is read as a command line (quoted
+    pipelines); several are its words."""
     rows, missing = [], False
-    for tool, label, entries in groups:
-        missing = missing or label is None or any(d is None for _, d in entries)
+    for tool, label, entries in command_groups(args):
+        missing = missing or label is None or any(d is None for _, d, _ in entries)
         if label is None:
             rows.append((tool, "no man page or builtin help here"))
         elif not entries:
             rows.append((tool, "no flags"))
-        for spec, desc in entries:
+        for spec, desc, _ in entries:
             rows.append((f"{tool} {spec}", desc if desc is not None else f"not in {label}"))
         rows.append(None)
     width = min(max((len(r[0]) for r in rows if r), default=0) + 2, 32)
@@ -2277,6 +2331,51 @@ def flags_report(args):
             out.append(left.ljust(width) + wrap[0])
             out += [" " * width + t for t in wrap[1:]]
     return out, missing
+
+
+SENTENCE_END = re.compile(r"(?<=[a-z0-9)\]])\.(?=\s+[A-Z(]|$)")
+
+
+def first_sentence(text):
+    m = SENTENCE_END.search(text)
+    return text[:m.end()] if m else text
+
+
+def doc_notes(cmd, con, seen):
+    """The doc note lines under one printed line (DESIGN.md: Doc notes): the
+    main tool's NAME line from man.db the first time the tool is printed,
+    then each flag's first sentence the first time the flag is printed.
+    SEEN holds what earlier lines showed and is updated. Flags or pages not
+    found are left out; `hint flags` reports them."""
+    tool = tool_of(cmd)
+    notes = []
+    if tool and ("tool", tool) not in seen:
+        seen.add(("tool", tool))
+        page = man_page(con, tool)
+        if page:
+            notes.append((tool, page[1]))
+    words = cmd.split()
+    if any(w[:1] in "-+" and len(w) > 1 for w in words[1:]):
+        for shown, label, entries in command_groups([cmd]):
+            if label is None:
+                continue
+            name_tool = shown.split()[0]
+            for _, desc, typed in entries:
+                if desc is None or (shown, typed) in seen:
+                    continue
+                seen.add((shown, typed))
+                name = typed if name_tool == tool else f"{shown} {typed}"
+                notes.append((name, first_sentence(desc)))
+    if not notes:
+        return []
+    width = min(max(len(n) for n, _ in notes), 16)
+    out = []
+    for name, text in notes:
+        line = "  #   " + name.ljust(width) + "  " + text
+        if len(line) > 80:
+            line = line[:76].rsplit(" ", 1)[0] + " ..."
+        out.append(line)
+    return out
 
 
 # ---------------------------------------------------------------- man examples
