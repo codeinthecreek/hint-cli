@@ -28,9 +28,12 @@ DB, because dedup is global across sources.
   hintdb remember [TOOL]                             the last question and the
                                                      command that answers it
                                                      (used by hint remember)
+  hintdb remember --command -- COMMAND               the last question, with COMMAND
+                                                     (used by hint remember --)
   hintdb remember --save -q QUESTION -- COMMAND      save an answer
   hintdb forget [TOOL]                               your last command (or last
                                                      TOOL command), for hint forget
+  hintdb forget --command -- COMMAND                 COMMAND, for hint forget --
   hintdb forget --where -- COMMAND                   the files and lines holding
                                                      COMMAND (nothing is changed)
   hintdb forget --save [--reason R] -- COMMAND       mark COMMAND WRONG in the
@@ -1939,6 +1942,25 @@ def remember_candidate(tool=""):
     return pick_line(tool, "remember")
 
 
+def given_pick(verb, cmd):
+    """For `hintdb remember|forget --command`: the command given on the
+    command line instead of one picked from the history, as print_pick
+    prints it with `given` (`NUM<TAB>QUESTION<TAB>given`, then COMMAND).
+    remember needs a last question; forget does not. Returns (lines, error)."""
+    cmd = " ".join(cmd.split())
+    if verb == "remember" and ANSWERS == os.devnull:
+        return None, "answers are off (HINTDB_ANSWERS=/dev/null)"
+    if verb == "forget" and WRONG == os.devnull:
+        return None, "marks are off (HINTDB_WRONG=/dev/null)"
+    if not cmd:
+        return None, f"{verb} --command needs a COMMAND"
+    recs = read_log()
+    if verb == "remember" and not recs:
+        return None, "no question to answer yet: ask one with hint first"
+    n, q = (recs[-1]["n"], recs[-1]["query"]) if recs else ("", "")
+    return [f"{n}\t{q}\tgiven", cmd], None
+
+
 def forget_where(cmd):
     """Where the exact command is, in the live history (first, registered or
     not) and every file the index is built from. Returns (found, marked,
@@ -2584,6 +2606,8 @@ def main():
     an = sub.add_parser("remember")
     an.add_argument("--save", action="store_true", help="append COMMAND  # QUESTION")
     an.add_argument("-q", "--query", help="the question (with --save)")
+    an.add_argument("--command", action="store_true",
+                    help="the last question with COMMAND, instead of a line from the history")
     an.add_argument("words", nargs="*", help="TOOL, or with --save the COMMAND")
     fg = sub.add_parser("forget")
     fg.add_argument("--where", action="store_true",
@@ -2593,6 +2617,8 @@ def main():
     fg.add_argument("--save", action="store_true",
                     help="append COMMAND  # WRONG! (or # WRONG: REASON) to the wrong file")
     fg.add_argument("--reason", help="with --save")
+    fg.add_argument("--command", action="store_true",
+                    help="offer COMMAND, instead of a line from the history")
     fg.add_argument("words", nargs="*", help="TOOL, or with --where/--marked/--save the COMMAND")
     mn = sub.add_parser("man")
     mn.add_argument("words", nargs=argparse.REMAINDER, help="TOOL WORDS...")
@@ -2648,6 +2674,11 @@ def main():
         if lines is None:
             sys.exit(f"hintdb: {' '.join(args.words)} is in none of your sources "
                      "or your history file")
+        print("\n".join(lines))
+    elif args.op in ("remember", "forget") and args.command:
+        lines, err = given_pick(args.op, " ".join(args.words))
+        if err:
+            sys.exit("hintdb: " + err)
         print("\n".join(lines))
     elif args.op == "forget":
         if len(args.words) > 1:

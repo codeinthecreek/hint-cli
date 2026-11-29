@@ -306,6 +306,16 @@ in it, so this finds `curl -s https://example.org/api | jq .name`:
 hint remember jq
 ```
 
+To save a command you name, rather than one hint picks from your history,
+put `--` before it:
+
+```bash
+hint remember -- docker exec ollama ollama ps
+```
+
+Quote the command if it has quotes or a pipe, or the shell takes them
+first: `hint remember -- 'ps aux | grep nginx'`.
+
 `hint remember` reads your history file, so the command has to be written
 there first. With `history -a` in `PROMPT_COMMAND` (see Install) it always
 is. Without it, for example on a server, write the history first:
@@ -334,6 +344,12 @@ that runs it, anywhere in the line as for `hint remember`:
 
 ```bash
 hint forget history
+```
+
+To mark an exact command, put `--` before it, as for `hint remember`:
+
+```bash
+hint forget -- nvidia-smi --query-gpu
 ```
 
 If you haven't run anything since the question, because you saw in hint's
@@ -429,6 +445,14 @@ recursively for a word` is asked as usual. The same goes for `history`,
 `remember` and `forget`: `hint remember my ssh key passphrase` is a
 question.
 
+With `remember` and `forget` there is one exception. If the word after them
+is a command, as in `hint forget nvidia-smi --query-gpu`, the line could be
+either a command or a question. hint does neither and shows both forms:
+`hint forget -- nvidia-smi --query-gpu` marks that command, and `hint
+"forget nvidia-smi --query-gpu"` asks the question. A lookup would replace
+your last question, and `hint remember` and `hint forget` work from that
+question.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -513,6 +537,7 @@ commands from it.
 | `hint man TOOL WORDS...` | forms for a task from TOOL's tldr page, man page examples and options |
 | `hint remember [TOOL]` | save your last command, or your last TOOL command, as the answer to the last question |
 | `hint forget [TOOL]` | mark the first command after your last question, or the first TOOL command, as wrong, so hint never shows it |
+| `hint remember -- COMMAND...`, `hint forget -- COMMAND...` | the same for the exact COMMAND given |
 | `hint history [N]` | your last 10 lookups, or the last N |
 | `hint history -s`, `--show NUM` | the full answer of lookup NUM, with your rows' source files |
 | `hint history -d`, `--delete NUM[,NUM\|NUM-NUM]...` | delete lookups from the log |
@@ -540,6 +565,7 @@ directly to manage sources and to debug.
 | `hintdb flags -- COMMAND...` | what each flag of COMMAND does (used by `hint flags`) |
 | `hintdb man -- TOOL WORDS...` | TOOL's tldr examples, man examples and options for WORDS (used by `hint man`) |
 | `hintdb remember [TOOL]` | the last question and the command that answers it (used by `hint remember`) |
+| `hintdb remember --command -- COMMAND`, `hintdb forget --command -- COMMAND` | the last question with COMMAND (used by `hint remember --` and `hint forget --`) |
 | `hintdb forget --where -- COMMAND` | the files and lines that hold COMMAND, and where it is marked |
 | `hintdb forget --save [--reason R] -- COMMAND` | mark COMMAND as wrong (used by `hint forget`) |
 | `hintdb log ...` | read and edit the query log (used by `hint history` and `hint grep`) |

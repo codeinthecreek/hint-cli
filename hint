@@ -4,8 +4,9 @@
 #   hint how do I create an ssh tunnel
 #   hint history               your last 10 lookups
 #   hint grep tunnel           past lookups whose question or commands contain "tunnel"
-#   hint remember [TOOL]         save the command that answered the last question
+#   hint remember [TOOL]       save the command that answered the last question
 #   hint forget [TOOL]         mark a wrong command, so hint never shows it
+#   hint forget -- COMMAND...  mark that exact command (remember -- likewise)
 #   hint flags nc -l 4567      what each flag does, from help or the man page
 #   hint man nc connect to port  forms for a task from nc's tldr and man pages
 #
@@ -53,6 +54,9 @@ usage: hint <what you want to do>
        hint forget [TOOL]              mark the first command after the last
                                        question (or the first TOOL command)
                                        WRONG, so hint never shows it again
+       hint remember -- COMMAND...
+       hint forget -- COMMAND...       the same for the exact COMMAND given;
+                                       quote it if it has quotes or a pipe
        hint flags COMMAND...           what each flag of COMMAND does, from
                                        the builtin's help or the man page;
                                        quote a pipeline: hint flags 'a -x | b -y'
@@ -164,32 +168,63 @@ not_found_note() {
   echo "  (your last question is not in your history file: this is your newest command)" >&2
 }
 
-# remember [TOOL]   save the last command (or the last TOOL command) in the
-# history file as the answer to the last question, after the user confirms
-# or edits it. hintdb picks both; nothing is saved without the prompt.
+# did_you_mean VERB WORDS...   VERB and words that may be a command line
+# (the first word is a command on PATH) or a question: run neither, show
+# both forms, exit 2. A lookup would replace the last question, which
+# remember and forget work from.
+did_you_mean() {
+  local verb=$1 what
+  shift
+  # What each form does comes first, at a fixed width, so the commands line
+  # up however long they are.
+  [ "$verb" = remember ] && what="save as the answer:" || what="mark it WRONG:"
+  {
+    printf 'Ambiguous: "hint %s" is one of hint'"'"'s own commands, but this could also be a question.\n' "$verb"
+    echo "Nothing was done. Did you mean to"
+    printf '  %-20s hint %s -- %s\n' "$what" "$verb" "$*"
+    printf '  %-20s hint "%s %s"\n' "ask as a question:" "$verb" "$*"
+  } >&2
+  exit 2
+}
+
+# remember [TOOL] | remember -- COMMAND...   save the last command (or the last TOOL command) in the
+# history file (or the COMMAND given) as the answer to the last question,
+# after the user confirms or edits it. hintdb picks both; nothing is saved
+# without the prompt.
 remember() {
   local cand n q where cmd line
   command -v hintdb >/dev/null || { echo "hint: hintdb not found in PATH" >&2; exit 1; }
-  cand=$(hintdb remember -- "$@") || exit 1
+  if [ "${1:-}" = -- ]; then
+    shift; cand=$(hintdb remember --command -- "$@") || exit 1
+  else
+    cand=$(hintdb remember -- "$@") || exit 1
+  fi
   { IFS=$'\t' read -r n q where; IFS= read -r cmd; } <<<"$cand"
   printf 'remember as the answer to "%s" (lookup %s):\n' "$q" "$n" >&2
-  [ "$where" = after ] || not_found_note
+  [ "$where" = newest ] && not_found_note
   keys_help "Enter saves" remember $#
   edit_line "$cmd" saved
   hintdb remember --save -q "$q" -- "$line"
 }
 
-# forget [TOOL]   mark the first command after the last question (or the
-# first TOOL command), as edited, WRONG in hint's own wrong file, with an
+# forget [TOOL] | forget -- COMMAND...   mark the first command after the
+# last question (or the first TOOL command, or the COMMAND given), as
+# edited, WRONG in hint's own wrong file, with an
 # optional reason. hint then never shows it. No source is changed. When
 # nothing was run since the question, choose from the commands the last
 # lookup printed instead, so a wrong suggestion can be marked unrun.
 forget() {
-  local cand n q where cmd line reason
+  local cand n q where cmd line reason given=
   command -v hintdb >/dev/null || { echo "hint: hintdb not found in PATH" >&2; exit 1; }
-  cand=$(hintdb forget -- "$@") || exit 1
+  if [ "${1:-}" = -- ]; then
+    # $where is not read for this: with no lookup yet the line starts with
+    # two tabs, and read joins empty tab fields.
+    given=1; shift; cand=$(hintdb forget --command -- "$@") || exit 1
+  else
+    cand=$(hintdb forget -- "$@") || exit 1
+  fi
   { IFS=$'\t' read -r n q where; IFS= read -r cmd; } <<<"$cand"
-  if [ "$where" = list ]; then
+  if [ -z "$given" ] && [ "$where" = list ]; then
     # Nothing run since the question: choose from what the lookup printed.
     local cmds i=0 num
     mapfile -t cmds < <(tail -n +2 <<<"$cand")
@@ -211,11 +246,13 @@ forget() {
     echo "  Enter marks it WRONG, Ctrl-C cancels. Not this line? Edit it." >&2
   elif [ "$where" = after ]; then
     printf 'which command? the first after "%s" (lookup %s):\n' "$q" "$n" >&2
+  elif [ -n "$given" ]; then
+    :
   else
     echo "which command?" >&2
     [ -n "$q" ] && not_found_note
   fi
-  [ "$where" = list ] || keys_help "Enter marks it WRONG" forget $#
+  [ -z "$given" ] && [ "$where" = list ] || keys_help "Enter marks it WRONG" forget $#
   edit_line "$cmd" saved
   hintdb forget --marked -- "$line" && exit 0
   echo "reason (optional, Enter for none):" >&2
@@ -249,13 +286,20 @@ case "$1" in
     if [ "$plain" -le 1 ]; then
       op=$1; shift; "${op}_cmd" "$@"; exit $?
     fi ;;
-  # remember or forget alone or with one TOOL. Two or more words: a question
-  # ("remember my ssh key passphrase", "forget a wifi network").
+  # remember or forget alone or with one TOOL; with -- and a command, that
+  # exact command. Two or more words: a question ("remember my ssh key
+  # passphrase", "forget a wifi network"), unless the first is a command on
+  # PATH: then neither is done, and both forms are shown (did_you_mean).
   remember|forget)
+    if [ "${2:-}" = -- ]; then
+      [ $# -ge 3 ] || usage
+      op=$1; shift; "$op" "$@"; exit $?
+    fi
     if [ $# -le 2 ]; then
       case "${2:-}" in -?*) usage ;; esac
       op=$1; shift; "$op" "$@"; exit $?
-    fi ;;
+    fi
+    command -v -- "$2" >/dev/null 2>&1 && did_you_mean "$@" ;;
   # man: always the command; TOOL and at least one word to search for.
   man)
     [ $# -ge 3 ] || usage
