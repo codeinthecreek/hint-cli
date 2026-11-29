@@ -175,13 +175,14 @@ not_found_note() {
 did_you_mean() {
   local verb=$1 what
   shift
-  [ "$verb" = remember ] && what="save it as the answer to your last question" \
-                         || what="mark this exact command WRONG"
+  # What each form does comes first, at a fixed width, so the commands line
+  # up however long they are.
+  [ "$verb" = remember ] && what="save as the answer:" || what="mark it WRONG:"
   {
-    printf 'hint: "%s %s" could be a command or a question; nothing was done.\n' "$verb" "$*"
-    echo "Did you mean:"
-    printf '  hint %s -- %s\n      %s\n' "$verb" "$*" "$what"
-    printf '  hint "%s %s"\n      ask it as a question\n' "$verb" "$*"
+    printf 'Ambiguous: "hint %s" is one of hint'"'"'s own commands, but this could also be a question.\n' "$verb"
+    echo "Nothing was done. Did you mean to"
+    printf '  %-20s hint %s -- %s\n' "$what" "$verb" "$*"
+    printf '  %-20s hint "%s %s"\n' "ask as a question:" "$verb" "$*"
   } >&2
   exit 2
 }

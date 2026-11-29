@@ -932,9 +932,9 @@ nlog=$(wc -l <"$alog")
 out=$(A hint remember fakess -ltnp 2>&1 </dev/null)
 status "remember TOOL ARGS: did you mean, exit 2" 2 $?
 has "remember TOOL ARGS: says nothing was done" "$out" \
-  'hint: "remember fakess -ltnp" could be a command or a question; nothing was done.'
-has "remember TOOL ARGS: offers the -- form" "$out" "  hint remember -- fakess -ltnp"
-has "remember TOOL ARGS: offers the question form" "$out" '  hint "remember fakess -ltnp"'
+  'Ambiguous: "hint remember" is one of hint'"'"'s own commands, but this could also be a question.'
+has "remember TOOL ARGS: offers the -- form" "$out" "  save as the answer:  hint remember -- fakess -ltnp"
+has "remember TOOL ARGS: offers the question form" "$out" '  ask as a question:   hint "remember fakess -ltnp"'
 [ -e "$tmp/request" ] && bad "remember TOOL ARGS: the model is not asked" "$(cat "$tmp/request")" \
   || ok "remember TOOL ARGS: the model is not asked"
 has "remember TOOL ARGS: the last question is unchanged" "$(wc -l <"$alog")" "$nlog"
@@ -1059,8 +1059,7 @@ has "forget + more words is a question" "$(jq -r '.messages[-1].content' <"$tmp/
   "forget a wifi network"
 out=$(F hint forget fakess -l x 2>&1 </dev/null)
 status "forget TOOL ARGS: did you mean, exit 2" 2 $?
-has "forget TOOL ARGS: offers the -- form" "$out" "  hint forget -- fakess -l x"
-has "forget TOOL ARGS: says what it does" "$out" "mark this exact command WRONG"
+has "forget TOOL ARGS: offers the -- form" "$out" "  mark it WRONG:       hint forget -- fakess -l x"
 n=$(wc -l <"$fw")
 out=$(F hint forget -- history -n 5 2>&1 <<<$'history -n 5\nno count')
 status "hint forget -- COMMAND: exit 0" 0 $?
