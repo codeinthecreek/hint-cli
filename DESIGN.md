@@ -673,6 +673,23 @@ answers to questions.
 - **Form:** `hint remember [TOOL]`. Same rule as `history` and `grep`: a
   command when at most one plain word follows, a question with two or
   more (`hint remember my ssh key passphrase` is a question).
+- **The exact command** (added 2026-11-29): `hint remember -- COMMAND...`
+  saves the command given, not one picked from the history; the prompt
+  and the editable line are as usual. It needs a last question, not a
+  history line, so the history file is not read.
+- **Did you mean** (added 2026-11-29): two or more words whose first is a
+  command on PATH (`command -v`) may be a command line or a question.
+  hint does neither: it prints both forms (`hint remember -- WORDS`,
+  `hint "remember WORDS"`) and exits 2, with no model call and nothing
+  logged. Why: the author typed `hint forget nvidia-smi --query-gpu`; it
+  was asked as a question, became the last lookup, and the next `hint
+  remember` offered to save its answer to "forget nvidia-smi --query-gpu".
+  A reminder after the lookup would not undo that. Asking the user rather
+  than guessing (the author: "a 'did you mean...' kind of thing"); a rule
+  that took the line as a command when a word starts with `-` was
+  considered and not taken. One word stays `[TOOL]` (`hint forget
+  nvidia-smi` is not affected). Not done for `history` and `grep`: no
+  problem seen there.
 - **Usual sequence:** `hint QUESTION`, then the user tries commands until
   one works, then `hint remember`. The user is not expected to do other work
   in between, so the answer is taken to belong to the last lookup.
@@ -822,7 +839,10 @@ since the second rests on what the first found.
     bash history at all (the author, 2026-11-26: "save the mark to hint's own
     file").
 - **Form:** `hint forget [TOOL]`, parsed like `hint remember`: a command
-  when at most one plain word follows, a question with two or more.
+  when at most one plain word follows, a question with two or more, and
+  the same did-you-mean (see Remember). `hint forget -- COMMAND...` offers
+  the command given instead of a line from the history; no question is
+  needed.
 - **Picking the line:** as for `hint remember` (see "Which line"), but the
   **first** line after the last question, or the first TOOL line: the
   suggestion that looked right and was run right after asking. Also the

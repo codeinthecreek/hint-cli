@@ -925,6 +925,39 @@ printf '%s\n' 'yes | fakedock prune' > "$reply"
 hint remember my ssh key passphrase >/dev/null 2>&1
 has "remember + more words is a question" "$(jq -r '.messages[-1].content' <"$tmp/request")" \
   "remember my ssh key passphrase"
+# A command on PATH after remember, then more words: a command line or a
+# question. Neither is done; both forms are shown.
+rm -f "$tmp/request"
+nlog=$(wc -l <"$alog")
+out=$(A hint remember fakess -ltnp 2>&1 </dev/null)
+status "remember TOOL ARGS: did you mean, exit 2" 2 $?
+has "remember TOOL ARGS: says nothing was done" "$out" \
+  'hint: "remember fakess -ltnp" could be a command or a question; nothing was done.'
+has "remember TOOL ARGS: offers the -- form" "$out" "  hint remember -- fakess -ltnp"
+has "remember TOOL ARGS: offers the question form" "$out" '  hint "remember fakess -ltnp"'
+[ -e "$tmp/request" ] && bad "remember TOOL ARGS: the model is not asked" "$(cat "$tmp/request")" \
+  || ok "remember TOOL ARGS: the model is not asked"
+has "remember TOOL ARGS: the last question is unchanged" "$(wc -l <"$alog")" "$nlog"
+hint "remember fakess -ltnp" >/dev/null 2>&1
+has "remember: quoted, a question" "$(jq -r '.messages[-1].content' <"$tmp/request")" \
+  "remember fakess -ltnp"
+# Own answers file and log: the tests below expect the ones above unchanged.
+G() { HISTFILE="$ah" HINTDB_LOG="$tmp/given-log" HINTDB_ANSWERS="$tmp/given-answers" "$@"; }
+printf '%s\n' '{"time": "2026-11-02T09:00:00", "query": "who is listening on port 8080", "printed": []}' > "$tmp/given-log"
+out=$(G hint remember -- fakess -ltnp 2>&1 <<<"fakess -ltnp")
+status "hint remember -- COMMAND: saved (exit 0)" 0 $?
+has "hint remember -- COMMAND: the last question" "$out" \
+  'remember as the answer to "who is listening on port 8080" (lookup 1):'
+has "hint remember -- COMMAND: the command given" "$out" "> fakess -ltnp"
+lacks "hint remember -- COMMAND: no newest-line note" "$out" "not in your history file"
+lacks "hint remember -- COMMAND: no hint to name a tool" "$out" "name its tool"
+line "hint remember -- COMMAND: saved with the question" "$(cat "$tmp/given-answers")" 1 \
+  "fakess -ltnp  # who is listening on port 8080"
+out=$(hint remember -- 2>&1)
+status "hint remember -- alone: usage, exit 2" 2 $?
+out=$(HISTFILE="$ah" HINTDB_LOG="$tmp/no-such-log" hint remember -- fakess -x 2>&1 </dev/null)
+status "hint remember -- COMMAND: no question yet: exit 1" 1 $?
+has "hint remember -- COMMAND: no question yet: says so" "$out" "no question to answer yet"
 
 # In the index: built in, read as history, merged with the row of the same shape.
 has "sources: answers file listed as built in" "$(hintdb sources)" "$ans	(built in: hint remember)"
@@ -1024,6 +1057,23 @@ printf '%s\n' 'nmcli connection delete home' > "$reply"
 hint forget a wifi network >/dev/null 2>&1
 has "forget + more words is a question" "$(jq -r '.messages[-1].content' <"$tmp/request")" \
   "forget a wifi network"
+out=$(F hint forget fakess -l x 2>&1 </dev/null)
+status "forget TOOL ARGS: did you mean, exit 2" 2 $?
+has "forget TOOL ARGS: offers the -- form" "$out" "  hint forget -- fakess -l x"
+has "forget TOOL ARGS: says what it does" "$out" "mark this exact command WRONG"
+n=$(wc -l <"$fw")
+out=$(F hint forget -- history -n 5 2>&1 <<<$'history -n 5\nno count')
+status "hint forget -- COMMAND: exit 0" 0 $?
+lacks "hint forget -- COMMAND: no line picked from the history" "$out" "which command?"
+has "hint forget -- COMMAND: the command given" "$out" "> history -n 5"
+has "hint forget -- COMMAND: the keys, no hint to name a tool" "$out" \
+  "  Enter marks it WRONG, Ctrl-C cancels. Not this line? Edit it."
+line "hint forget -- COMMAND: the mark" "$(cat "$fw")" $((n + 1)) "history -n 5  # WRONG: no count"
+out=$(hint forget -- 2>&1)
+status "hint forget -- alone: usage, exit 2" 2 $?
+out=$(F env HINTDB_WRONG=/dev/null hint forget -- fakess -z 2>&1 </dev/null)
+status "hint forget -- COMMAND: marks off: exit 1" 1 $?
+lacks "hint forget -- COMMAND: marks off: before any prompt" "$out" "> fakess"
 
 echo "== remember and forget after the question"
 # The question is in the history: only the lines after it count. forget
