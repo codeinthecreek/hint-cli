@@ -138,6 +138,14 @@ write its history after each command. Add this to `~/.bashrc`:
 PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 ```
 
+Don't keep `hint` lines out of your history (with `HISTIGNORE` or a
+leading space with `HISTCONTROL=ignorespace`). `hint remember` and
+`hint forget` look for your question in the history file to see which
+commands you ran after it. Without it they fall back to your newest command,
+so `hint forget` offers the command that worked rather than the first one you
+tried, and either one can offer a command from before you asked. Your own
+`hint` lines are never indexed, so keeping them costs nothing.
+
 ### Adding your notes
 
 On first use, `hintdb` registers your bash history (`$HISTFILE`, or
