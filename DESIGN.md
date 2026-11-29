@@ -1156,10 +1156,9 @@ synopsis of each command).
   elsewhere.
 - **Not yet measured:** lines added per lookup on the eval sets, and the
   time added on real answers.
-- **Proposed, not agreed, a separate change:** searching the guessed tool's tldr and man examples
-  for the question's words (what `hint man` does) and printing the best
-  one or two as their own rows. That changes what is printed and must be
-  measured on the eval sets (junk, noise), so it is a change of its own.
+- **Not taken:** adding the guessed tool's best tldr and man examples to
+  a lookup (what `hint man` does) as rows of their own: measured
+  2026-11-29 and rejected, see Man.
 - **Tests:** `tests/fake_doc.sh` pages: a grouped flag, a flag repeated
   across rows (shown once), a pipeline row, a builtin, a flag not in the
   page, a tool with no page, and `HINTDB_NO_MAN=1`.
@@ -1174,7 +1173,11 @@ find, git-commit, rsync, ip, journalctl and xrandr.
   (`nc -l 4567` to connect to a port). `hint man` is the follow-up the user
   asks for once the tool is known: search that tool's documentation for
   the task and show the forms it gives. It is never run by a lookup by
-  itself; plain `hint` output is unchanged.
+  itself (tried and rejected, below, "Not taken"). It is for three
+  cases: the doc notes show the suggested form does something else
+  (`-l` listens); the user knows the tool and wants its forms without
+  asking the model; the model's tool is not installed or not the one the
+  user wants. The form that worked is then saved with `hint remember`.
 - **Form:** `hint man TOOL WORDS...`, no quotes needed:
   `hint man nc connect to port`. When the second word names a subcommand
   page, that page is read first: `hint man git commit amend` reads
@@ -1252,6 +1255,26 @@ find, git-commit, rsync, ip, journalctl and xrandr.
     no state is kept about having said it before, and on a server
     without tldr where a man example matched, nothing is said.
 - **Not taken:**
+  - running it during a lookup, for the first installed guess's tool with
+    the question's words, and printing its best 1-2 examples (tldr and
+    man EXAMPLES, not option entries) as rows of their own (the author's
+    idea, measured 2026-11-29 on the 2026-11-18 snapshot and recorded
+    guesses). The eval sets: no change in exact or useful first (the
+    model's line for that tool is already printed), 0.6-1.2 more lines
+    per question, junk and noise up (benchmark noise 263 -> 270-271,
+    hold-out junk 119 -> 124-131); placed right after the model's guess,
+    noise was a little lower but junk higher. An example was found for 107
+    of 171 questions; against the user's command its form was closer than
+    the model's guess 14 times, further 26, the same 30. On 17 tasks
+    never run (judged by eye): better 4 (`comm -23` where the model had
+    `-12`; `gs` where the model's `pdftk` is not installed), worse 3
+    (`split -n 5` for "100MB pieces", a `dd` iso write for "wipe partition
+    signatures"), mixed 1, same 7, none 2. The examples are ranked by
+    shared words, not meaning: for "lines only in the first file" the
+    "second file" example came first, and `ss -K` (kills sockets) came up
+    for "list open ports". A wrong example next to a right one can only
+    be told apart by reading the notes, which the user does anyway with
+    `hint man`. Kept as a manual step (the author agreed, 2026-11-29);
   - indexing tldr as a lookup source: about 12000 rows for the tools
     installed here (1593 tools with a page), far more than the user's
     history, with a risk of pushing good rows down. Parked until

@@ -233,8 +233,12 @@ hint flags 'sudo lsof -i -P -n | grep LISTEN'
 
 ### Finding the right form
 
-When you know the tool but not how to use it for the task, search that
-tool's documentation:
+When you know the tool but not the form, search that tool's documentation
+for the task: `hint man TOOL WORDS...`. Use it when an answer's notes show
+the suggested form does something else (for "connect to port 4567", `nc
+-l` listens), when you already know the tool and want its forms without
+asking the model, or when the model's tool isn't installed or isn't the
+one you want:
 
 ```bash
 hint man nc connect to port
@@ -273,6 +277,11 @@ help alone, and says so when that found only options.
 In a tldr example, a placeholder such as `{{host}}` is shown as `host`, and a
 choice such as `{{--tcp|--udp}}` as `<--tcp|--udp>`, so a pasted form fails
 instead of running something you didn't mean.
+
+Once a form works, save it with `hint remember`, so your next question with
+similar words finds it first without `hint man`. Lookups don't search this
+way by themselves: tried, the examples were picked by shared words rather
+than meaning, and as often as not added a wrong form next to the right one.
 
 ### Saving the command that worked
 
