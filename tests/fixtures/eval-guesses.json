@@ -1,0 +1,17 @@
+{
+  "ssh tunnel to postgres": [
+    "ssh -L 5432:localhost:5432 user@db-host"
+  ],
+  "tunnel to postgres": [
+    "ssh -L 5432:localhost:5432 user@db-host"
+  ],
+  "remove offending ECDSA key": [
+    "ssh-keygen -R <host>"
+  ],
+  "create firewire devices": [
+    "mknod /dev/fw0 c 0 0"
+  ],
+  "trailing / on source copies its contents": [
+    "rsync -av src/ dest/"
+  ]
+}
