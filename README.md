@@ -52,19 +52,21 @@ misses are questions that don't name the tool you used, and no model can
 know which one that was.
 
 It does matter for tasks you have never run, where the model's suggestion
-is all hint has. On 50 everyday tasks, all but one not in the author's
-history, the first line suggested was:
+is all hint has. On 50 occasional Linux tasks, asked with hint's own
+search turned off so only the model answers, the first line suggested
+was:
 
 | Model | Right | Partly right | Wrong | Time per lookup |
 |---|---|---|---|---|
-| qwen2.5-coder:3b (the default) | 32 | 7 | 11 | 0.8 s |
-| qwen2.5-coder:7b | 39 | 6 | 5 | 2.8 s |
-| Claude Haiku (hosted) | 48 | 2 | 0 | 0.9 s |
+| qwen2.5-coder:3b (the default) | 33 | 8 | 9 | 0.7 s |
+| qwen2.5-coder:7b | 39 | 6 | 5 | 2.7 s |
+| Claude Haiku (hosted) | 48 | 2 | 0 | 1.1 s |
 
 The small model's mistakes are mostly the exact meaning of a flag:
 `comm -12` for lines only in the first file, `chmod u+r` to give another
 user access. The 7b times are on a 4 GB GPU, where part of the model runs
-on the CPU.
+on the CPU. [eval/](eval/README.md) has the questions, the script and
+the verdicts with their reasons.
 
 hint stays local on purpose: no account, no API key, and your questions
 stay on your machine. If you have the memory for it, a bigger local model

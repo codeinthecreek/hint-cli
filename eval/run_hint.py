@@ -88,7 +88,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--queries", default=os.path.join(HERE, "example-queries.tsv"))
     ap.add_argument("--section", default="all", help="a section letter, or all")
-    ap.add_argument("--model", default="qwen2.5:3b")
+    ap.add_argument("--model", default="qwen2.5-coder:3b")
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--json", default="last-run.json")
     ap.add_argument("--cold", action="store_true", help="unload the model before each row")

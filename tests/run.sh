@@ -1440,6 +1440,88 @@ status "man with no words: usage, exit 2" 2 $?
 MN fakemanq connect >/dev/null 2>&1
 lacks "man: nothing is written to the query log" "$(cat "$HINTDB_LOG" 2>/dev/null)" "fakemanq"
 
+echo "== eval compare_models (stub Ollama, stub Anthropic)"
+# The real hint runs with an empty index, so it prints only the model's
+# lines, after hint's own cleaning; nothing goes to the user's logs.
+printf '%s\n' '```' '1. comm -23 a.txt b.txt' '$ grep -vxFf b.txt a.txt' \
+  'This prints the lines only in a.txt.' '```' > "$reply"
+cq="$fix/compare-questions.tsv"
+python3 "$root/eval/compare_models.py" --questions "$cq" --model stub-model --out "$tmp/cmp" >/dev/null 2>&1
+status "compare: runs, exit 0" 0 $?
+sbs=$(cat "$tmp/cmp/side-by-side.txt" 2>/dev/null)
+has "compare: shows the cleaned first line" "$sbs" "        comm -23 a.txt b.txt"
+lacks "compare: hint's prose filter applies" "$sbs" "This prints"
+lacks "compare: hint's fence cleaning applies" "$sbs" '```'
+has "compare: shows the accepted answers" "$sbs" "    accepted: hexdump -C file.bin"
+has "compare: a note belongs to the question below it" "$sbs" "    note    : the hex dump note"
+lacks "compare: nothing written to the query log" "$(cat "$HINTDB_LOG" 2>/dev/null)" "two sorted files"
+# Isolation: plain hint finds the fixture history's xrandr row for this
+# question; compare_models must show only the model's line.
+printf 'xrandr -s 1920x1080\n' > "$reply"
+has "compare control: plain hint shows the history row" "$(hint set the screen resolution 2>&1)" \
+  "xrandr --output HDMI-1 --mode 2560x1440"
+printf 'set the screen resolution\txrandr -s 1920x1080\n' > "$tmp/cq-xrandr.tsv"
+python3 "$root/eval/compare_models.py" --questions "$tmp/cq-xrandr.tsv" --model stub-model \
+  --out "$tmp/cmpx" >/dev/null 2>&1
+has "compare: the model's line is shown" "$(cat "$tmp/cmpx/side-by-side.txt")" "        xrandr -s 1920x1080"
+lacks "compare: empty index, no history rows" "$(cat "$tmp/cmpx/side-by-side.txt")" "2560x1440"
+printf '%s\n' '```' '1. comm -23 a.txt b.txt' '$ grep -vxFf b.txt a.txt' \
+  'This prints the lines only in a.txt.' '```' > "$reply"
+line "compare: one verdict row per question and model" \
+  "$(grep -vc '^#' "$tmp/cmp/verdicts.tsv")" 1 "2"
+printf 'lines only in the first of two sorted files\tstub-model\tR\tmine\n' > "$tmp/cmp/verdicts.tsv"
+python3 "$root/eval/compare_models.py" --questions "$cq" --model stub-model --out "$tmp/cmp" >/dev/null 2>&1
+has "compare: an existing verdicts.tsv is kept" "$(cat "$tmp/cmp/verdicts.tsv")" "	R	mine"
+out=$(python3 "$root/eval/compare_models.py" --tally "$fix/compare-verdicts.tsv" 2>&1)
+line "compare: tally counts R/P/W per model (any case)" "$out" 1 "model-a  right  1  partly  1  wrong  0"
+line "compare: tally counts blank verdicts as not judged" "$out" 2 "model-b  right  0  partly  0  wrong  1  not judged 1"
+out=$(ANTHROPIC_API_KEY= python3 "$root/eval/compare_models.py" --questions "$cq" --hosted some-model --out "$tmp/cmp-nokey" 2>&1)
+status "compare: --hosted without a key: exit 1" 1 $?
+has "compare: --hosted without a key: says so" "$out" "--hosted needs ANTHROPIC_API_KEY"
+
+areply="$tmp/areply"
+export STUB_ANTHROPIC_REPLY_FILE="$areply"
+python3 "$here/stub_anthropic.py" "$tmp/aport" "$tmp/arequest" &
+astub_pid=$!
+for _ in $(seq 50); do [ -s "$tmp/aport" ] && break; sleep 0.1; done
+printf '%s\n' '1. xxd file.bin' 'hexdump -C file.bin' > "$areply"
+out=$(ANTHROPIC_API_KEY=test-key-123 ANTHROPIC_BASE_URL="http://127.0.0.1:$(cat "$tmp/aport")" \
+      python3 "$root/eval/compare_models.py" --questions "$cq" --model stub-model \
+      --hosted claude-test --out "$tmp/cmph" 2>&1)
+status "compare --hosted: runs through the shim, exit 0" 0 $?
+has "compare --hosted: shows the hosted model's cleaned line" \
+  "$(sed -n '/hex dump/,$p' "$tmp/cmph/side-by-side.txt")" "    claude-test:
+        xxd file.bin"
+req=$(python3 - "$tmp/arequest" <<'EOF'
+import json, sys
+r = json.load(open(sys.argv[1]))
+b, h = r["body"], {k.lower(): v for k, v in r["headers"].items()}
+print("path", r["path"])
+print("model", b["model"])
+print("max_tokens", b["max_tokens"])
+print("thinking", b["thinking"]["type"])
+print("key", h.get("x-api-key"))
+print("system", b["system"][:32])
+print("roles", " ".join(m["role"] for m in b["messages"]))
+print("last", b["messages"][-1]["content"])
+EOF
+)
+has "shim: posts to /v1/messages" "$req" "path /v1/messages"
+has "shim: the request's model is the API model" "$req" "model claude-test"
+has "shim: hint's num_predict becomes max_tokens" "$req" "max_tokens 120"
+has "shim: thinking off" "$req" "thinking disabled"
+has "shim: sends the key" "$req" "key test-key-123"
+has "shim: hint's system message is the system prompt" "$req" "system You suggest Linux shell commands"
+has "shim: worked example then the question" "$req" "roles user assistant user"
+has "shim: the question is the last message" "$req" "last hex dump a binary file"
+printf '!error 400\n' > "$areply"
+out=$(ANTHROPIC_API_KEY=test-key-123 ANTHROPIC_BASE_URL="http://127.0.0.1:$(cat "$tmp/aport")" \
+      python3 "$root/eval/compare_models.py" --questions "$cq" --hosted claude-test --out "$tmp/cmpe" 2>&1)
+status "shim: API error stops the run, exit 1" 1 $?
+has "shim: API error is reported through hint" "$out" "Anthropic API HTTP 400"
+lacks "shim: API error does not show the key" "$out" "test-key-123"
+kill "$astub_pid" 2>/dev/null
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

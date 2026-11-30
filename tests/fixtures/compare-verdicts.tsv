@@ -1,0 +1,5 @@
+# question	model	verdict	reason
+lines only in the first of two sorted files	model-a	R	
+hex dump a binary file	model-a	p	lower case counts
+lines only in the first of two sorted files	model-b	W	comm -12 = lines in both
+hex dump a binary file	model-b		
