@@ -1522,6 +1522,51 @@ has "shim: API error is reported through hint" "$out" "Anthropic API HTTP 400"
 lacks "shim: API error does not show the key" "$out" "test-key-123"
 kill "$astub_pid" 2>/dev/null
 
+echo "== eval make_holdout / eval_find (fixture index)"
+# The fixture index ($HINTDB_DB) is built from tests/fixtures/history above.
+hold="$tmp/holdout.tsv"
+python3 "$root/eval/make_holdout.py" --history "$fix/history" --index "$HINTDB_DB" > "$hold" 2>&1
+status "make_holdout: exit 0" 0 $?
+has "make_holdout: a history comment becomes a question, its row the answer" "$(cat "$hold")" \
+  "tunnel to postgres	ssh -N -L 5432:localhost:5432 db.example.org"
+before=$(sha1sum < "$HINTDB_DB")
+out=$(python3 "$root/eval/eval_find.py" --index "$HINTDB_DB" --queries "$fix/eval-queries.tsv" \
+      --holdout "$hold" --guesses "$fix/eval-guesses.json" --json "$tmp/ef.json" 2>&1)
+status "eval_find: exit 0" 0 $?
+line "eval_find: the index is only read" "$(sha1sum < "$HINTDB_DB")" 1 "$before"
+ef() { python3 - "$tmp/ef.json" "$1" "$2" "$3" <<'EOF'
+import json, sys
+r = json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]]
+print(r[sys.argv[4]])
+EOF
+}
+line "eval_find: words finds the row by its comment" "$(ef 'eval-queries|ssh tunnel to postgres' words exact)" 1 "True"
+line "eval_find: model is the guesses as given" "$(ef 'eval-queries|ssh tunnel to postgres' model printed)" 1 \
+  "['ssh -L 5432:localhost:5432 user@db-host']"
+line "eval_find: a guess with similar flags is useful, not exact" \
+  "$(ef 'eval-queries|ssh tunnel to postgres' model exact) $(ef 'eval-queries|ssh tunnel to postgres' model useful1)" 1 "False True"
+line "eval_find: both puts the row first" "$(ef 'eval-queries|ssh tunnel to postgres' both exact)" 1 "True"
+line "eval_find: holdout hides the comment while testing it" "$(ef 'holdout|tunnel to postgres' words notshown)" 1 "True"
+cp "$hold" "$tmp/asset.tsv"
+python3 "$root/eval/eval_find.py" --index "$HINTDB_DB" --queries "$tmp/asset.tsv" \
+  --guesses "$fix/eval-guesses.json" --json "$tmp/ef-ctl.json" >/dev/null 2>&1
+line "eval_find control: the same question as a normal set is found" \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["asset|tunnel to postgres"]["words"]["exact"])' "$tmp/ef-ctl.json")" 1 "True"
+has "eval_find: a set is named after its file" "$out" "eval-queries  both     1      1       1"
+has "eval_find: totals per set and mode" "$out" "holdout       words    4      0       0  0.00          4"
+printf '{}\n' > "$tmp/no-guesses.json"
+out=$(python3 "$root/eval/eval_find.py" --index "$HINTDB_DB" --queries "$fix/eval-queries.tsv" \
+      --guesses "$tmp/no-guesses.json" --json "$tmp/ef2.json" 2>&1)
+status "eval_find: missing guesses without --ask: exit 1" 1 $?
+has "eval_find: missing guesses: says to add --ask" "$out" "add --ask"
+printf '%s\n' '```' '1. ssh -L 5432:localhost:5432 user@db-host' 'This opens a tunnel.' '```' > "$reply"
+python3 "$root/eval/eval_find.py" --index "$HINTDB_DB" --queries "$fix/eval-queries.tsv" \
+  --guesses "$tmp/no-guesses.json" --ask --model stub-model --json "$tmp/ef3.json" >/dev/null 2>&1
+status "eval_find --ask: exit 0" 0 $?
+line "eval_find --ask: records the guesses hint passed to find (cleaned)" \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])))' "$tmp/no-guesses.json")" 1 \
+  "{'ssh tunnel to postgres': ['ssh -L 5432:localhost:5432 user@db-host']}"
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

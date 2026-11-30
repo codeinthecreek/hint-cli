@@ -12,6 +12,8 @@ the repo; only the scripts and the example query file belong here.
 | `best_case.py` | checks each row without the model: could hint get it right at all? |
 | `score_tiers.py` | scoring levels shared by the other scripts |
 | `example-queries.tsv` | format example |
+| `eval_find.py` | measures the search alone, the model alone and both, on a copy of your index with recorded guesses (see below) |
+| `make_holdout.py` | writes a hold-out question file from the comments in your history |
 | `compare_models.py` | compares models on tasks that are not in your history (see below) |
 | `anthropic_shim.py` | lets `compare_models.py` run hint against a hosted Claude model |
 | `unfamiliar-tasks.tsv` | 50 occasional Linux tasks (user and sysadmin) for `compare_models.py` |
@@ -90,6 +92,60 @@ python3 eval/best_case.py --queries ~/path/to/my-queries.tsv
   `cp <FILE> <PATH>` scores the same as `cp <PATH> <FILE>`.
 - `score_tiers.py` has a small table of tools with subcommands (for the
   "cmd" level). It is used only for scoring here, not by hint.
+
+## Search, model and both
+
+`run_hint.py` asks the model afresh on every run, so its numbers move from
+run to run. `eval_find.py` holds everything still: it runs this repo's
+`hintdb find` on a temp copy of an index (the original is only read) with
+model guesses recorded in a file, and answers each question three ways:
+
+| Way | What is printed |
+|---|---|
+| words | the search with the question's words alone, no model |
+| model | the model's guesses, as given |
+| both | the search with the question and the guesses: what hint does |
+
+Use the same index and guesses file to compare a change to the search, so
+any difference is the change. Copy your index somewhere first, so later
+updates don't move the numbers:
+
+```
+cp ~/.local/share/hintdb/hint.db ~/path/to/hint-snapshot.db
+```
+
+Run it on one or more query files. `--ask` asks the model, through the real
+`hint`, for questions the guesses file doesn't have yet, and adds them:
+
+```
+python3 eval/eval_find.py --index ~/path/to/hint-snapshot.db --queries ~/path/to/my-queries.tsv --guesses ~/path/to/guesses.json --ask
+```
+
+It prints one line per set and way: exact first (the first line is an
+expected line, up to quoting, `sudo`, spacing and flag order), useful first
+(close enough: the same tool with similar flags, or just the same tool when
+the question doesn't name it), pos, not shown, junk (lines above the first
+useful one), noise (useless lines among the first 6) and lines per
+question. `--json` saves each question's printed lines.
+
+### A hold-out set
+
+Questions you write for a test tend to use the words your commands already
+have. A hold-out set avoids that: each question is a `# comment` you once
+left on a command in your history, and while it is tested that comment is
+hidden from the index, so the search has to find your command without it.
+Make one from your history and the same index:
+
+```
+python3 eval/make_holdout.py --history ~/.bash_history --index ~/path/to/hint-snapshot.db > ~/path/to/holdout.tsv
+```
+
+Then add `--holdout ~/path/to/holdout.tsv` to the `eval_find.py` command.
+Make it again for each new index, since the rows it names must be in that
+index.
+
+The index, query files, guesses file, hold-out file and `--json` output all
+hold your own commands: keep them outside the repo.
 
 ## Comparing models on unfamiliar tasks
 

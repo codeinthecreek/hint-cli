@@ -42,8 +42,8 @@ other misses:
 
 On the author's own history (77 questions), the first line printed was
 useful for 32 questions with the history alone, 46 with the model alone and
-57 with both; it was the exact command for 24, 14 and 37. [eval/](eval/README.md)
-has scripts to measure hint on your own questions.
+57 with both; it was the exact command for 24, 13 and 36. [eval/](eval/README.md)
+has the script (`eval_find.py`) to measure this on your own questions.
 
 ### Why not a bigger or hosted model?
 
