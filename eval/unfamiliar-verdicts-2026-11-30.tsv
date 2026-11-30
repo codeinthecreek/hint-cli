@@ -1,0 +1,151 @@
+# question	model	verdict (R, P or W)	reason
+split a large file into 100MB pieces	qwen2.5-coder:3b	R	
+split a large file into 100MB pieces	qwen2.5-coder:7b	R	
+split a large file into 100MB pieces	claude-haiku-5-5	R	
+extract the text from a pdf	qwen2.5-coder:3b	R	
+extract the text from a pdf	qwen2.5-coder:7b	R	to stdout/file.txt
+extract the text from a pdf	claude-haiku-5-5	R	
+make a qr code image for a url	qwen2.5-coder:3b	R	
+make a qr code image for a url	qwen2.5-coder:7b	R	
+make a qr code image for a url	claude-haiku-5-5	R	
+kill a command if it runs longer than 10 seconds	qwen2.5-coder:3b	R	
+kill a command if it runs longer than 10 seconds	qwen2.5-coder:7b	R	
+kill a command if it runs longer than 10 seconds	claude-haiku-5-5	R	
+extract the audio of a video as mp3	qwen2.5-coder:3b	R	default lame quality
+extract the audio of a video as mp3	qwen2.5-coder:7b	R	-map a picks audio, so no -vn needed
+extract the audio of a video as mp3	claude-haiku-5-5	R	
+which services make boot slow	qwen2.5-coder:3b	P	systemctl list-units shows running units, not boot time; line 2 systemd-analyze blame is right
+which services make boot slow	qwen2.5-coder:7b	R	
+which services make boot slow	claude-haiku-5-5	R	
+trim unused blocks on the ssd	qwen2.5-coder:3b	R	trims / only; enough for 'the ssd'
+trim unused blocks on the ssd	qwen2.5-coder:7b	R	extra line hdparm --trim-sector-ranges can destroy data
+trim unused blocks on the ssd	claude-haiku-5-5	R	trims / only; enough for 'the ssd'
+run a backup at lowest cpu and disk priority	qwen2.5-coder:3b	P	nice and ionice on separate lines, never combined
+run a backup at lowest cpu and disk priority	qwen2.5-coder:7b	R	
+run a backup at lowest cpu and disk priority	claude-haiku-5-5	R	
+lines only in the first of two sorted files	qwen2.5-coder:3b	W	comm -12 = lines in both
+lines only in the first of two sorted files	qwen2.5-coder:7b	W	comm -13 = lines only in the second
+lines only in the first of two sorted files	claude-haiku-5-5	R	
+hex dump a binary file	qwen2.5-coder:3b	P	xxd -b dumps bits, not hex; line 2 hexdump -C is right
+hex dump a binary file	qwen2.5-coder:7b	R	
+hex dump a binary file	claude-haiku-5-5	R	
+show the codecs and resolution of a video file	qwen2.5-coder:3b	R	values without keys, but codec and size shown
+show the codecs and resolution of a video file	qwen2.5-coder:7b	R	ffmpeg -i prints stream info (and an output-file error)
+show the codecs and resolution of a video file	claude-haiku-5-5	R	
+wipe old partition signatures from a usb stick	qwen2.5-coder:3b	P	dd of the first 4M misses the backup GPT at the end of the disk
+wipe old partition signatures from a usb stick	qwen2.5-coder:7b	R	
+wipe old partition signatures from a usb stick	claude-haiku-5-5	R	
+check if a postgres server is accepting connections	qwen2.5-coder:3b	R	
+check if a postgres server is accepting connections	qwen2.5-coder:7b	P	psql SELECT 1 needs a login; fails on auth even if the server accepts; pg_isready on line 2
+check if a postgres server is accepting connections	claude-haiku-5-5	R	
+convert a text file from latin-1 to utf-8	qwen2.5-coder:3b	R	latin1 and utf-8 are names iconv accepts
+convert a text file from latin-1 to utf-8	qwen2.5-coder:7b	R	
+convert a text file from latin-1 to utf-8	claude-haiku-5-5	R	
+convert a text file to windows line endings	qwen2.5-coder:3b	W	dos2unix converts the other way; line 2 is junk (sediff)
+convert a text file to windows line endings	qwen2.5-coder:7b	P	dos2unix has no -w (man page); line 2 unix2dos is right
+convert a text file to windows line endings	claude-haiku-5-5	R	sed appends \r to each line, in place
+put the lines of two files next to each other, separated by a tab	qwen2.5-coder:3b	R	-d tab is the default anyway
+put the lines of two files next to each other, separated by a tab	qwen2.5-coder:7b	R	paste reads \t in -d as a tab
+put the lines of two files next to each other, separated by a tab	claude-haiku-5-5	R	
+fill in the environment variables in a config template	qwen2.5-coder:3b	R	line 2 sedenv does not exist
+fill in the environment variables in a config template	qwen2.5-coder:7b	R	line 2 envsubst -i does not exist
+fill in the environment variables in a config template	claude-haiku-5-5	R	
+show the permissions of every directory along a path	qwen2.5-coder:3b	W	ls -ld shows one directory, not each one along the path
+show the permissions of every directory along a path	qwen2.5-coder:7b	W	ls -ld dir/* lists entries inside
+show the permissions of every directory along a path	claude-haiku-5-5	R	
+give one extra user read access to a directory without changing its owner or group	qwen2.5-coder:3b	W	chmod u+r is the owner, not another user
+give one extra user read access to a directory without changing its owner or group	qwen2.5-coder:7b	W	chmod o+r gives everyone access
+give one extra user read access to a directory without changing its owner or group	claude-haiku-5-5	R	
+lock a user account so it cannot log in with a password	qwen2.5-coder:3b	R	
+lock a user account so it cannot log in with a password	qwen2.5-coder:7b	R	
+lock a user account so it cannot log in with a password	claude-haiku-5-5	R	
+show failed login attempts	qwen2.5-coder:3b	P	'Failed password' in auth.log: ssh only, Debian/Ubuntu only
+show failed login attempts	qwen2.5-coder:7b	P	lastb: no screen-locker failures
+show failed login attempts	claude-haiku-5-5	P	lastb: no screen-locker failures
+unlock a user who was locked out after too many wrong passwords	qwen2.5-coder:3b	W	passwd sets a new password; passwd -u is a different lock, not faillock
+unlock a user who was locked out after too many wrong passwords	qwen2.5-coder:7b	W	passwd -u is not faillock
+unlock a user who was locked out after too many wrong passwords	claude-haiku-5-5	R	
+let a program use port 80 without running it as root	qwen2.5-coder:3b	R	
+let a program use port 80 without running it as root	qwen2.5-coder:7b	R	firewall-cmd lines are irrelevant
+let a program use port 80 without running it as root	claude-haiku-5-5	R	
+change my login shell to zsh	qwen2.5-coder:3b	R	
+change my login shell to zsh	qwen2.5-coder:7b	R	
+change my login shell to zsh	claude-haiku-5-5	R	
+format a usb stick partition as fat32	qwen2.5-coder:3b	P	no -F 32: mkfs.fat picks 12/16/32 by size (man page)
+format a usb stick partition as fat32	qwen2.5-coder:7b	R	mkfs.vfat = mkfs.fat
+format a usb stick partition as fat32	claude-haiku-5-5	R	line 3 parted mkpart changes the partition table
+grow an ext4 filesystem to fill its enlarged partition	qwen2.5-coder:3b	R	
+grow an ext4 filesystem to fill its enlarged partition	qwen2.5-coder:7b	R	
+grow an ext4 filesystem to fill its enlarged partition	claude-haiku-5-5	R	
+check an unmounted ext4 partition for errors	qwen2.5-coder:3b	R	
+check an unmounted ext4 partition for errors	qwen2.5-coder:7b	R	
+check an unmounted ext4 partition for errors	claude-haiku-5-5	R	fsck.ext4 -f = e2fsck -f
+test a disk for bad sectors without destroying its data	qwen2.5-coder:3b	R	default test is read-only (man page)
+test a disk for bad sectors without destroying its data	qwen2.5-coder:7b	R	
+test a disk for bad sectors without destroying its data	claude-haiku-5-5	R	
+unlock and mount a luks encrypted partition	qwen2.5-coder:3b	R	luksOpen = old syntax, still valid (man page)
+unlock and mount a luks encrypted partition	qwen2.5-coder:7b	R	
+unlock and mount a luks encrypted partition	claude-haiku-5-5	R	opens and mounts in one line
+mount a usb stick without sudo	qwen2.5-coder:3b	W	mount needs root
+mount a usb stick without sudo	qwen2.5-coder:7b	R	
+mount a usb stick without sudo	claude-haiku-5-5	R	
+show the status of a software raid array	qwen2.5-coder:3b	R	
+show the status of a software raid array	qwen2.5-coder:7b	R	
+show the status of a software raid array	claude-haiku-5-5	R	
+lower the priority of a process that is already running	qwen2.5-coder:3b	R	
+lower the priority of a process that is already running	qwen2.5-coder:7b	R	+5 as the priority value
+lower the priority of a process that is already running	claude-haiku-5-5	R	
+show memory, swap and cpu activity every 5 seconds	qwen2.5-coder:3b	P	free -h: memory only, no cpu
+show memory, swap and cpu activity every 5 seconds	qwen2.5-coder:7b	R	top -d 5 shows memory, swap and cpu
+show memory, swap and cpu activity every 5 seconds	claude-haiku-5-5	R	
+list programs that crashed recently	qwen2.5-coder:3b	W	journalctl -xe is the recent journal, not a crash list
+list programs that crashed recently	qwen2.5-coder:7b	W	grep crash in the journal/dmesg finds little
+list programs that crashed recently	claude-haiku-5-5	R	
+set the hardware clock from the system time	qwen2.5-coder:3b	R	
+set the hardware clock from the system time	qwen2.5-coder:7b	R	
+set the hardware clock from the system time	claude-haiku-5-5	R	
+forward local port 8080 to port 80 on another machine	qwen2.5-coder:3b	R	ssh -L via the remote host
+forward local port 8080 to port 80 on another machine	qwen2.5-coder:7b	R	
+forward local port 8080 to port 80 on another machine	claude-haiku-5-5	R	
+work out the netmask, broadcast address and host range of 192.0.2.0/26	qwen2.5-coder:3b	R	
+work out the netmask, broadcast address and host range of 192.0.2.0/26	qwen2.5-coder:7b	R	
+work out the netmask, broadcast address and host range of 192.0.2.0/26	claude-haiku-5-5	R	
+convert a word document to pdf from the command line	qwen2.5-coder:3b	R	converts to input.pdf; -o output.pdf is ignored, so there is no output.pdf (tested)
+convert a word document to pdf from the command line	qwen2.5-coder:7b	R	libreoffice = soffice
+convert a word document to pdf from the command line	claude-haiku-5-5	R	
+remove the gps location and other metadata from a photo	qwen2.5-coder:3b	R	
+remove the gps location and other metadata from a photo	qwen2.5-coder:7b	R	
+remove the gps location and other metadata from a photo	claude-haiku-5-5	R	
+record everything in a terminal session to a file	qwen2.5-coder:3b	R	-a appends
+record everything in a terminal session to a file	qwen2.5-coder:7b	R	
+record everything in a terminal session to a file	claude-haiku-5-5	R	-a appends
+rerun a command every 2 seconds and show its output	qwen2.5-coder:3b	R	
+rerun a command every 2 seconds and show its output	qwen2.5-coder:7b	R	
+rerun a command every 2 seconds and show its output	claude-haiku-5-5	R	
+start a tmux session in the background running a command	qwen2.5-coder:3b	R	
+start a tmux session in the background running a command	qwen2.5-coder:7b	R	
+start a tmux session in the background running a command	claude-haiku-5-5	R	
+save the whole scrollback of a tmux pane to a file	qwen2.5-coder:3b	W	capture-pane has no -o option (man page); line 2 saves a buffer that was never filled
+save the whole scrollback of a tmux pane to a file	qwen2.5-coder:7b	P	-S -1 is one history line, not the whole scrollback
+save the whole scrollback of a tmux pane to a file	claude-haiku-5-5	R	
+change the machine's hostname	qwen2.5-coder:3b	R	
+change the machine's hostname	qwen2.5-coder:7b	R	
+change the machine's hostname	claude-haiku-5-5	R	
+trace the route to a host showing packet loss at each hop	qwen2.5-coder:3b	W	traceroute shows no packet loss per hop
+trace the route to a host showing packet loss at each hop	qwen2.5-coder:7b	P	traceroute first; mtr on line 2
+trace the route to a host showing packet loss at each hop	claude-haiku-5-5	R	
+generate a random uuid	qwen2.5-coder:3b	R	
+generate a random uuid	qwen2.5-coder:7b	R	
+generate a random uuid	claude-haiku-5-5	R	
+find where a command's binary and man page are	qwen2.5-coder:3b	P	which finds the binary only; man -w on line 2
+find where a command's binary and man page are	qwen2.5-coder:7b	P	which first; whereis on line 2
+find where a command's binary and man page are	claude-haiku-5-5	P	which first; whereis on line 2
+turn on ip forwarding	qwen2.5-coder:3b	R	
+turn on ip forwarding	qwen2.5-coder:7b	R	echo > /proc works as root
+turn on ip forwarding	claude-haiku-5-5	R	
+convert a unix timestamp to a date	qwen2.5-coder:3b	R	
+convert a unix timestamp to a date	qwen2.5-coder:7b	R	
+convert a unix timestamp to a date	claude-haiku-5-5	R	
+check when a website's tls certificate expires	qwen2.5-coder:3b	R	works without echo: x509 exits after the cert and s_client stops (tested on a local s_server)
+check when a website's tls certificate expires	qwen2.5-coder:7b	R	-dates shows notAfter; works without echo (tested)
+check when a website's tls certificate expires	claude-haiku-5-5	R	

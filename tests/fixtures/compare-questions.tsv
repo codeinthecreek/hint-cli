@@ -1,0 +1,4 @@
+# compare-questions.tsv - two questions for the compare_models.py checks.
+lines only in the first of two sorted files	comm -23 a.txt b.txt
+# note: the hex dump note
+hex dump a binary file	xxd file.bin	hexdump -C file.bin

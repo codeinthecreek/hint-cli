@@ -1,0 +1,66 @@
+# unfamiliar-tasks.tsv - 50 Linux tasks for compare_models.py: things a user or
+# sysadmin needs now and then and forgets.
+# question <TAB> accepted answer [<TAB> another accepted answer ...]
+# Accepted answers are for a person judging the first line, not for automatic
+# scoring: a different command that does the same task is also right.
+# A '#' line above a question is a note for the judge.
+
+split a large file into 100MB pieces	split -b 100M bigfile part_
+extract the text from a pdf	pdftotext file.pdf out.txt
+make a qr code image for a url	qrencode -o qr.png 'https://example.org'
+kill a command if it runs longer than 10 seconds	timeout 10 cmd
+# note: -q:a is lame's -V VBR quality (0 best to 9, default 4); any -q:a or -b:a value is right
+extract the audio of a video as mp3	ffmpeg -i in.mp4 -vn -q:a 2 out.mp3	ffmpeg -i in.mp4 -vn -b:a 192k out.mp3
+which services make boot slow	systemd-analyze blame
+trim unused blocks on the ssd	sudo fstrim -av
+run a backup at lowest cpu and disk priority	nice -n 19 ionice -c 3 cmd
+lines only in the first of two sorted files	comm -23 a.txt b.txt
+hex dump a binary file	xxd file.bin
+show the codecs and resolution of a video file	ffprobe -hide_banner in.mp4	mediainfo in.mp4
+wipe old partition signatures from a usb stick	sudo wipefs -a /dev/sdX
+check if a postgres server is accepting connections	pg_isready -h localhost -p 5432
+convert a text file from latin-1 to utf-8	iconv -f ISO-8859-1 -t UTF-8 in.txt -o out.txt
+convert a text file to windows line endings	unix2dos file.txt
+put the lines of two files next to each other, separated by a tab	paste a.txt b.txt
+fill in the environment variables in a config template	envsubst < app.conf.tmpl > app.conf
+show the permissions of every directory along a path	namei -l /var/www/html/index.html
+give one extra user read access to a directory without changing its owner or group	setfacl -R -m u:alice:rX /srv/share
+lock a user account so it cannot log in with a password	sudo passwd -l alice	sudo usermod -L alice
+# note: the auth.log form is for Debian/Ubuntu. Partly right: sudo lastb or journalctl -u sshd
+# (ssh and console logins only; screen lockers and sudo are not in btmp)
+show failed login attempts	journalctl | grep -i 'authentication failure'	grep 'authentication failure' /var/log/auth.log
+unlock a user who was locked out after too many wrong passwords	sudo faillock --user alice --reset
+# note: also right: AmbientCapabilities=CAP_NET_BIND_SERVICE in the program's systemd unit
+let a program use port 80 without running it as root	sudo setcap 'cap_net_bind_service=+ep' /path/to/program	sudo setcap 'cap_net_bind_service=ep' /path/to/program	sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
+change my login shell to zsh	chsh -s /bin/zsh
+format a usb stick partition as fat32	sudo mkfs.fat -F 32 /dev/sdX1
+grow an ext4 filesystem to fill its enlarged partition	sudo resize2fs /dev/sdX1
+check an unmounted ext4 partition for errors	sudo e2fsck -f /dev/sdX1
+test a disk for bad sectors without destroying its data	sudo badblocks -sv /dev/sdX	sudo badblocks -nsv /dev/sdX
+unlock and mount a luks encrypted partition	sudo cryptsetup open /dev/sdX1 data && sudo mount /dev/mapper/data /mnt
+mount a usb stick without sudo	udisksctl mount -b /dev/sdX1
+show the status of a software raid array	cat /proc/mdstat	sudo mdadm --detail /dev/md0
+lower the priority of a process that is already running	renice -n 10 -p 1234
+show memory, swap and cpu activity every 5 seconds	vmstat 5
+list programs that crashed recently	coredumpctl list
+set the hardware clock from the system time	sudo hwclock --systohc
+# note: an iptables or nft DNAT rule is also right
+forward local port 8080 to port 80 on another machine	ssh -L 8080:192.0.2.10:80 user@gateway.example.org	ssh -L 8080:localhost:80 user@192.0.2.10	socat TCP-LISTEN:8080,fork,reuseaddr TCP:192.0.2.10:80
+# note: the ipcalc in Arch and Debian; Fedora/RHEL ship a different ipcalc
+work out the netmask, broadcast address and host range of 192.0.2.0/26	ipcalc 192.0.2.0/26	ipcalc 192.0.2.0 255.255.255.192
+convert a word document to pdf from the command line	soffice --headless --convert-to pdf report.docx
+remove the gps location and other metadata from a photo	exiftool -all= photo.jpg
+record everything in a terminal session to a file	script session.log
+# note: 2 s is the default
+rerun a command every 2 seconds and show its output	watch -n 2 cmd	watch cmd
+start a tmux session in the background running a command	tmux new -d -s name 'cmd'	tmux new-session -d -s name 'cmd'
+save the whole scrollback of a tmux pane to a file	tmux capture-pane -p -S - > pane.txt	tmux capture-pane -S - ; tmux save-buffer pane.txt
+# note: set-hostname is the older name, still accepted by current systemd
+change the machine's hostname	sudo hostnamectl hostname newname	sudo hostnamectl set-hostname newname
+trace the route to a host showing packet loss at each hop	mtr example.org	mtr -r -c 10 example.org
+generate a random uuid	uuidgen	cat /proc/sys/kernel/random/uuid
+find where a command's binary and man page are	whereis cmd
+# note: net.ipv4.ip_forward=1 in /etc/sysctl.d/ to keep it
+turn on ip forwarding	sudo sysctl -w net.ipv4.ip_forward=1
+convert a unix timestamp to a date	date -d @1700000000	date --date='@1700000000'
+check when a website's tls certificate expires	echo | openssl s_client -connect example.org:443 -servername example.org 2>/dev/null | openssl x509 -noout -enddate

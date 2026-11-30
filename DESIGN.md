@@ -384,16 +384,17 @@ hold-out 79, questions 12).
   API model would only help on a machine without Ollama, at about $0.00005
   and 0.9 s per lookup; not built.
   On tasks that are not in the index the model is the limit (2026-11-30:
-  50 everyday tasks, all but `watch` not in the author's history, reference
-  answers checked against the man pages, first line judged right / partly
-  right / wrong): qwen2.5-coder:3b 32 / 7 / 11, qwen2.5-coder:7b 39 / 6 / 5,
-  Haiku 48 / 2 / 0; median 0.82 / 2.80 / 0.91 s per lookup. The 3b misses
+  50 occasional tasks, asked with an empty index so only the model
+  answers, reference answers checked against the man pages, first line
+  judged right / partly right / wrong): qwen2.5-coder:3b 33 / 8 / 9, qwen2.5-coder:7b 39 / 6 / 5,
+  Haiku 48 / 2 / 0; median 0.67 / 2.68 / 1.09 s per lookup
+  (eval/compare_models.py, the real hint with an empty index). The 3b misses
   are mostly exact flag meaning (`comm -12` for lines only in the first
   file, `chmod u+r` for another user, `traceroute` for per-hop loss).
   Still not built: an API key and questions sent to a service go against
   hint being local (the author). qwen2.5-coder:7b is no better at finding
   the user's rows (2026-11-26, benchmark exact / useful first 34 / 56) and
-  on a 4 GB GPU costs 2.8 s per lookup and 26-28 s to swap with 3b; it
+  on a 4 GB GPU costs 2.7 s per lookup and 26-28 s to swap with 3b; it
   stays a `HINT_MODEL` choice. Its context size makes little difference
   there: 86% of it is on the GPU at `num_ctx` 4096, 88% at 1024, at the
   same speed.
