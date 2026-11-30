@@ -373,8 +373,9 @@ hold-out 79, questions 12).
   of qwen2.5-coder:3b, 2026-11-20; same prompt, worked example and
   cleaning, same index snapshot; exact / useful first / not shown):
   benchmark 37 / 57 / 9 -> 35 / 57 / 8, hold-out 24 / 50 / 17 -> 24 / 49 /
-  18, questions 7 / 9 / 0 -> 8 / 10 / 0. No gain, though the guesses read
-  better (fewer junk lines on the user's own questions, 6 -> 3). The misses
+  18, questions 7 / 9 / 0 -> 8 / 10 / 0. No gain at finding the user's own
+  rows, though the guesses read better (fewer junk lines on the user's
+  own questions, 6 -> 3). The misses
   are not a weak model's: in every hold-out miss (17 of 17, and 18 of 18
   with Haiku) the wrong tool was guessed because the question does not
   name the tool and the user used a less common one than the obvious
@@ -382,6 +383,20 @@ hold-out 79, questions 12).
   (a `# comment` on the command, or naming the tool in the question). An
   API model would only help on a machine without Ollama, at about $0.00005
   and 0.9 s per lookup; not built.
+  On tasks that are not in the index the model is the limit (2026-11-30:
+  50 everyday tasks, all but `watch` not in the author's history, reference
+  answers checked against the man pages, first line judged right / partly
+  right / wrong): qwen2.5-coder:3b 32 / 7 / 11, qwen2.5-coder:7b 39 / 6 / 5,
+  Haiku 48 / 2 / 0; median 0.82 / 2.80 / 0.91 s per lookup. The 3b misses
+  are mostly exact flag meaning (`comm -12` for lines only in the first
+  file, `chmod u+r` for another user, `traceroute` for per-hop loss).
+  Still not built: an API key and questions sent to a service go against
+  hint being local (the author). qwen2.5-coder:7b is no better at finding
+  the user's rows (2026-11-26, benchmark exact / useful first 34 / 56) and
+  on a 4 GB GPU costs 2.8 s per lookup and 26-28 s to swap with 3b; it
+  stays a `HINT_MODEL` choice. Its context size makes little difference
+  there: 86% of it is on the GPU at `num_ctx` 4096, 88% at 1024, at the
+  same speed.
 - **Tool-only fallback** (rows of the guessed tool when no row has a query
   word): hold-out not shown 20 -> 18, otherwise unchanged; not taken up.
 - **Culling rows** that match nothing but the tool: almost no change

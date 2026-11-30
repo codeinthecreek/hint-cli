@@ -45,6 +45,31 @@ useful for 32 questions with the history alone, 46 with the model alone and
 57 with both; it was the exact command for 24, 14 and 37. [eval/](eval/README.md)
 has scripts to measure hint on your own questions.
 
+### Why not a bigger or hosted model?
+
+For finding your own commands, a stronger model makes no difference. The
+misses are questions that don't name the tool you used, and no model can
+know which one that was.
+
+It does matter for tasks you have never run, where the model's suggestion
+is all hint has. On 50 everyday tasks, all but one not in the author's
+history, the first line suggested was:
+
+| Model | Right | Partly right | Wrong | Time per lookup |
+|---|---|---|---|---|
+| qwen2.5-coder:3b (the default) | 32 | 7 | 11 | 0.8 s |
+| qwen2.5-coder:7b | 39 | 6 | 5 | 2.8 s |
+| Claude Haiku (hosted) | 48 | 2 | 0 | 0.9 s |
+
+The small model's mistakes are mostly the exact meaning of a flag:
+`comm -12` for lines only in the first file, `chmod u+r` to give another
+user access. The 7b times are on a 4 GB GPU, where part of the model runs
+on the CPU.
+
+hint stays local on purpose: no account, no API key, and your questions
+stay on your machine. If you have the memory for it, a bigger local model
+gets closer; set `HINT_MODEL` (see Configuration).
+
 ## How it works
 
 ```text
